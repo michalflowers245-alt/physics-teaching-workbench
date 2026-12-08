@@ -109,13 +109,15 @@ function wrongbookView(){
   const questionFocus=allColumns.includes(requested)?requested:'';
   const columns=questionFocus?[questionFocus]:allColumns;
   const selected=rows.find(r=>r.studentId===wbUI().focusStudent) || rows[0],index=rows.indexOf(selected);
+  const standard = questionFocus ? String(state.knowledge[questionFocus]?.answer || '').trim().normalize('NFKC').toUpperCase() : '';
+  const batchAction = /^[A-D]$/.test(standard) ? '<button type="button" class="secondary" data-review-batch>批量校对本题</button>' : '';
   const questionPicker=allColumns.length
     ? '<label class="field"><span>校对范围</span><select data-review-question-focus><option value="">整份试卷</option>'+
       allColumns.map(q=>'<option value="'+escapeAttr(q)+'" '+(q===questionFocus?'selected':'')+'>仅看第 '+escapeHtml(q)+' 题</option>').join('')+
       '</select></label>' : '';
 
   return tabs+
-    v2Card('逐项校对','<div class="actions">'+v2Filter('wrongbook')+questionPicker+'<select data-review-filter aria-label="校对状态"><option value="">全部状态</option><option value="pending">待校对</option><option value="diff">有候选差异</option><option value="checked">已校对</option></select><button class="secondary" data-wrongbook-build>从已确认成绩建立错题表</button><button class="secondary" data-start-wrongbook-ai>'+(rows.length?'识别学生作答候选':'识别并建立错题表')+'</button></div><p class="hint">已校对 '+rows.filter(r=>r.checked).length+'/'+rows.length+' 人。仅填写错题原答。核对过的正确题留空，未作答填「空」，看不清填「?」。AI 候选须人工采用。</p>'+(questionFocus?'<p class="hint" role="status">逐生核对第 '+escapeHtml(questionFocus)+' 题。切回整份试卷后可确认整行或保存汇总。</p>':''),'<button class="primary" data-confirm-wrongbook '+(questionFocus?'disabled':'')+'>确认错题汇总</button>')+
+    v2Card('逐项校对','<div class="actions">'+v2Filter('wrongbook')+questionPicker+batchAction+'<select data-review-filter aria-label="校对状态"><option value="">全部状态</option><option value="pending">待校对</option><option value="diff">有候选差异</option><option value="checked">已校对</option></select><button class="secondary" data-wrongbook-build>从已确认成绩建立错题表</button><button class="secondary" data-start-wrongbook-ai>'+(rows.length?'识别学生作答候选':'识别并建立错题表')+'</button></div><p class="hint">已校对 '+rows.filter(r=>r.checked).length+'/'+rows.length+' 人。仅填写错题原答。核对过的正确题留空，未作答填「空」，看不清填「?」。AI 候选须人工采用。</p>'+(questionFocus?'<p class="hint" role="status">逐生核对第 '+escapeHtml(questionFocus)+' 题。切回整份试卷后可确认整行或保存汇总。</p>':''),'<button class="primary" data-confirm-wrongbook '+(questionFocus?'disabled':'')+'>确认错题汇总</button>')+
     (selected?v2Card('原卷 · 标准 · 识别结果','<div class="actions"><button class="secondary" data-review-step="-1" '+(index<=0?'disabled':'')+'>上一位</button><strong>'+escapeHtml(selected.name)+'</strong><button class="secondary" data-review-step="1" '+(index>=rows.length-1?'disabled':'')+'>下一位</button><label>原卷缩放<select data-paper-zoom><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select></label></div><div class="v2-review-grid"><div class="v2-paper"><div data-review-paper>'+v2PaperPreview(selected)+'</div></div><div class="v2-standard">'+columns.map(q=>'<p><strong>第'+escapeHtml(q)+'题</strong><br>'+escapeHtml(state.knowledge[q]?.answer || '缺少标准答案')+'</p>').join('')+'</div><div class="v2-candidates">'+columns.map(q=>{const c=selected.candidates?.[q];return '<div><strong>第'+escapeHtml(q)+'题</strong><p>'+escapeHtml(c?.answer || '无候选')+'</p>'+(c?'<button class="secondary" data-candidate-student="'+selected.studentId+'" data-candidate-q="'+escapeAttr(q)+'">采用为错题</button>':'')+'<button class="ghost" data-single-recognize="'+escapeAttr(q)+'" data-student="'+selected.studentId+'">单题重识别</button></div>';}).join('')+'</div></div>'):'')+
     v2Card('错题明细','<div class="table-wrap"><table class="v2-wrong-table" style="table-layout:fixed;width:'+(columns.length*108+350)+'px"><thead><tr><th>姓名</th><th>原测得分</th>'+columns.map(q=>'<th>第'+escapeHtml(q)+'题</th>').join('')+'<th>校对</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr data-search-row="wrongbook" data-search-text="'+escapeAttr(r.name)+'" data-review-status="'+(r.checked?'checked':Object.keys(r.candidates || {}).length?'diff':'pending')+'"><td><button class="ghost" data-review-student="'+r.studentId+'">'+escapeHtml(r.name)+'</button></td><td>'+escapeHtml(r.score===''?'未录入':String(r.score))+'</td>'+columns.map(q=>'<td><input aria-label="'+escapeAttr(r.name+' 第'+q+'题错答')+'" data-wrong-row="'+i+'" data-wrong-q="'+escapeAttr(q)+'" value="'+escapeAttr(r.answers[q] || '')+'"></td>').join('')+'<td><button class="'+(r.checked?'ghost':'secondary')+'" data-row-check="'+i+'" '+(questionFocus?'disabled':'')+'>'+(r.checked?'已校对':'确认此行')+'</button></td></tr>').join('')+'</tbody></table></div>')+v2History();
 }
@@ -127,6 +129,7 @@ function bindWrongbook(){
   v2On('[data-wrongbook-tab]','click',(e,el)=>{wbUI().wrongbookTab=el.dataset.wrongbookTab;saveState();render();});
   if(wbUI().wrongbookTab==='diagnosis'){bindPaperDiagnosis();return;}
   if(wbUI().wrongbookTab==='corrections'){v2BindCorrections();return;}
+  v2Action('[data-review-batch]',()=>assessmentBatchDialog(document.querySelector('[data-review-question-focus]').value));
   v2Action('[data-wrongbook-build]',()=>{if(!v2Session().confirmations.scores)throw new Error('请先确认成绩');if(!questionColumns().length)throw new Error('请先在题目解析页填写题号');syncWrongbookRows();saveState();render();});
   v2Action('[data-start-wrongbook-ai]',()=>v2StartBatch('wrongbook',{materialId:state.pdf.materialId}));
   v2Action('[data-confirm-wrongbook]',async()=>{
@@ -278,12 +281,19 @@ async function v2RunBatchItem(job,item,bytes){
   if(job.kind==='wrongbook'){
     if(!Array.isArray(parsed.answers))throw v2ModelError('本页缺少识别答案列表，请重试');
     const row=state.wrongbook.rows.find(r=>r.studentId===item.studentId);if(!row)throw new Error('学生错题行不存在');row.candidates ||= {};
+    for(const [id,candidate] of Object.entries(row.choiceCandidates || {})){
+      if(candidate.page===item.page&&(!item.question||item.question===id))delete row.choiceCandidates[id];
+    }
     for(const [id,candidate] of Object.entries(row.candidates)){
       if(candidate.page===item.page&&(!item.question||item.question===id))delete row.candidates[id];
     }
     for(const q of parsed.answers){
       const id=String(q.id).trim(),answer=typeof q.answer==='string'?q.answer.trim():'';
       if(!state.wrongbook.columns.includes(id)||item.question&&item.question!==id||!answer)continue;
+      const selected = answer.normalize('NFKC').toUpperCase();
+      if (/^[A-D]$/.test(selected)) {
+        (row.choiceCandidates ||= {})[id] = {answer:selected, uncertain:q.uncertain !== false, page:item.page, source:Domain.assessmentReviewSource(s)};
+      }
       if(Domain.samePaperAnswer(answer,s.confirmations.knowledge.snapshot[id]?.answer))continue;
       row.candidates[id]={answer,uncertain:!!q.uncertain,page:item.page,jobId:job.id};
     }

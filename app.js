@@ -967,7 +967,7 @@ function scoreTable(rows = state.scores, options = {}) {
           <col class="score-homework-wrong-col" />
           <col />
         </colgroup>
-        <thead><tr><th>姓名</th><th>课前测</th><th>作业等级</th><th>作业错题数量</th><th>反推错题单位</th></tr></thead>
+        <thead><tr><th>姓名</th><th>课前测</th><th>作业等级</th><th>作业错题数量</th><th>折算错题单位</th></tr></thead>
         <tbody>
           ${rows
             .map((row, index) => {

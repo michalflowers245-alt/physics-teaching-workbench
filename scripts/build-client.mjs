@@ -3,7 +3,7 @@
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 let parse;
 try {({parse}=await import('acorn'));} catch {({parse}=await import('../.build-deps/node_modules/acorn/dist/acorn.mjs'));}
-const files=['app.js','gate.js','workbench.js','gate-workbench.js','client/lifecycle-core.js','client/teaching-flow.js','client/lifecycle-views.js','client/lifecycle-materials.js','client/paper-diagnosis.js','client/lifecycle-gates.js','client/physics-exam-native.js','client/teaching-production.js','client/classroom.js'];
+const files=['app.js','gate.js','workbench.js','gate-workbench.js','client/lifecycle-core.js','client/teaching-flow.js','client/lifecycle-views.js','client/lifecycle-materials.js','client/paper-diagnosis.js','client/assessment-practice.js','client/lifecycle-gates.js','client/physics-exam-native.js','client/teaching-production.js','client/classroom.js'];
 const versions=new Map(),chunks=[],defined=new Set();
 for(const [index,file]of files.entries()){
   const source=await readFile(new URL('../'+file,import.meta.url),'utf8');

@@ -9,7 +9,7 @@ import { routePhysicsExam } from "../server/physics-exam-routes.mjs";
 import { exportStudentQuestionPdf, studentPdfProjection } from "../server/physics-student-pdf.mjs";
 
 const root = resolve(import.meta.dirname, "..");
-const python = process.env.EXAM_EXPORT_PYTHON || join(root, ".venv", "bin", "python");
+const python = process.env.EXAM_EXPORT_PYTHON || "python3";
 const setId = "studentset_pdf_12345678";
 const cropId = "asset_pdf_crop_12345678";
 const sentinel = "SECRET_SOURCE_EXPLANATION_SENTINEL";

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {link, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile} from 'node:fs/promises';
-import {join, resolve, sep} from 'node:path';
+import {basename, join, resolve, sep} from 'node:path';
 import {AppError} from './store.mjs';
 import {runTool} from './production-media.mjs';
 
@@ -8,7 +8,7 @@ export const hash = input => createHash('sha256').update(input).digest('hex');
 export const text = (input, size = 80) => String(input ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').trim().slice(0,size);
 export const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format();
 export const safeName = (value, fallback = '待确认') => text(value,64).normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/^\.+|[. ]+$/g,'').trim() || fallback;
-export const lessonLabel = meta => meta.lessonNo ? '第'+meta.lessonNo+'讲' : '讲次待确认';
+export const lessonLabel = meta => meta.lessonNo ? '第'+meta.lessonNo+'讲' : '';
 
 const lessonNumber=String.raw`第[ \t]*[0-9０-９Nn〇零一二两三四五六七八九十百千几]+[ \t]*(?:[次节堂][ \t]*课(?:程)?|讲(?:课)?(?!解)|课时|课(?![题本外])|[节堂](?=[ \t，。！？，、：:】）)]|$))`;
 const lessonNumberPrefix=new RegExp(String.raw`^[ \t]*[【（(\[]?(?:`+lessonNumber+String.raw`)[】）)\]]?[ \t·｜|_—–、：:：-]*`,'u');
@@ -17,11 +17,16 @@ const lessonNumberInText=new RegExp(lessonNumber,'gu');
 export function withoutLessonNumber(value, {heading=false}={}) {
   const content=String(value ?? '');
   return (heading?content.replace(lessonNumberPrefix,''):content)
-    .replace(lessonNumberInText,'本课').replace(/(?:讲次|课次)待(?:确认|确定)/gu,'').trim();
+    .replace(lessonNumberInText,'本课')
+    .replace(/(?:年级|讲次|课次)?待(?:确认|确定)/gu,'').trim();
 }
 
-const feedbackTopic=(meta,facts)=>withoutLessonNumber(meta.topic,{heading:true}) ||
-  withoutLessonNumber(facts.topic,{heading:true}) || '课堂反馈';
+const cleanArchiveLabel=(value,fallback='')=>safeName(
+  withoutLessonNumber(String(value??'').replace(/(?:年级|讲次|课次)?待(?:确认|确定)/gu,''),{heading:true})
+    .replace(/[＿_]+/gu,' ').replace(/\s+/gu,' ').trim(),fallback);
+
+const feedbackTopic=(meta,facts)=>withoutLessonNumber(facts.topic,{heading:true}) ||
+  withoutLessonNumber(meta.topic,{heading:true}) || '物理课堂回顾';
 
 function feedbackOutput(value) {
   if(typeof value==='string')return withoutLessonNumber(value);
@@ -103,7 +108,7 @@ export async function extractSpeechFacts({material,meta,engine,model,force=false
   for(let i=0;i<paragraphs.length;i+=2){
     const value=paragraphs.slice(i,i+5).join('\n').slice(0,1500);
     if(value.length<35)continue;
-    const score=[/比热|热量|内能|热值|热机|效率|冲程/u,/实验|比较|控制|吸收|燃烧/u,/先|根据|公式|代入|等于|求/u,/题目|已知|条件|如果|第.+问|所以|因此|答案|结论|算出/u]
+    const score=[/欧姆|电流|电压|电阻|电功率|比热|热量|内能|热机|效率|压强|浮力|力|光|杠杆/u,/实验|比较|控制|电路|开关|导线|受力/u,/先|根据|公式|代入|等于|求|画|判断/u,/题目|已知|条件|如果|第.+问|所以|因此|答案|结论|算出/u]
       .reduce((sum,pattern)=>sum+(pattern.test(value)?1:0),0);
     windows.push({value,score,index:i});
   }
@@ -134,11 +139,10 @@ export async function extractSpeechFacts({material,meta,engine,model,force=false
         '没有来源依据的字段填空字符串或空数组；缺少完整例题不是失败条件。'
       ].join('\n')},{role:'user',content:'主题（选填）：'+meta.topic+'\n课堂转写（可能包含多个片段）：\n'+sample}]}});
   const result=extractJson(response);
-  const normalized={...result,topic:result.topic||meta.topic||'课堂内容待确认',hook:result.hook||'',
+  const normalized={...result,topic:result.topic||meta.topic||'物理课堂回顾',hook:result.hook||'',
     knowledge:result.knowledge||[],topicTypes:result.topicTypes||[],methods:result.methods||[],condition:result.condition||'',steps:result.steps||[],
     mistake:result.mistake||'',mistakes:result.mistakes||[],parent:result.parent||'',reviewQuestions:result.reviewQuestions||[],
-    answerKey:result.answerKey||[],pendingReview:[...(result.pendingReview||[]),...(!result.condition||!result.steps?.length?
-      ['录音未能完整还原一道原题的条件、步骤和结论；请对照原卷或讲义核对，未将新编自测题当作课堂原题。']:[])],evidence:result.evidence||[]};
+    answerKey:result.answerKey||[],pendingReview:[...(result.pendingReview||[])],evidence:result.evidence||[]};
   if(!normalized.knowledge.length&&!normalized.methods.length&&!normalized.topicTypes.length)
     throw new AppError('转写中暂未找到可核对的知识点或做题方法。原始转写已保留，可补充材料后重试。',422);
   try{return {facts:validateFacts(normalized,sample),model:response.model||model};}
@@ -330,23 +334,33 @@ export function composePracticeSheet(meta,facts){
   const title=[meta.grade,feedbackTopic(meta,facts)].filter(Boolean).join(' · ');
   const questions=facts.reviewQuestions||[],answers=facts.answerKey||[];
   return ['【'+title+'｜课后自测】','以下题目根据本课知识点整理，为复习新编题，不是录音中的原卷题。',
-    ...(questions.length?questions.map((question,i)=>`${i+1}. ${question}`):['题目待补：本次录音未提供足够完整的原题题干，请教师补充讲义或试卷后生成。']),
-    ...(answers.length?['【教师核对要点】',...answers.map((answer,i)=>`${i+1}. ${answer}`)]:[]),
-    ...(facts.pendingReview?.length?['【待核事项】',...facts.pendingReview.map(x=>'• '+x)]:[])]
+    ...(questions.length?questions.map((question,i)=>`${i+1}. ${question}`):['可先依据本课物理规律与解题步骤完成同类基础练习。']),
+    ...(answers.length?['【教师核对要点】',...answers.map((answer,i)=>`${i+1}. ${answer}`)]:[])]
     .map(value=>withoutLessonNumber(value)).join('\n\n');
 }
 
-export function validateFeedbackEdit(value,meta,facts){
+export function validateFeedbackEdit(value,meta,facts,{allowNaturalCopy=false}={}){
   const edited=withoutLessonNumber(text(value,10_001),{heading:true});
   if(!edited||edited.length>10_000)throw new AppError('文案不能为空，且应在 10000 字以内',422);
-  const physicsTokens=s=>(s.normalize('NFKC').match(/\d+(?:\.\d+)?(?:\s*(?:kg|℃|°C|J|m\/s|Pa|N|V|A|Ω|W|cm|g|s))?|[A-Za-zΔδ][\wΔδ+×÷*/()·-]{0,12}\s*=\s*[\wΔδ+×÷*/()·-]{1,35}/g)||[])
+  if(/待(?:补充|核实|核对|确认|确定|复核)|未(?:核实|确认)|讲次待|年级待|可验证结论/u.test(edited)){
+    throw new AppError('文案不能包含“待补充/待确认”等占位词，请修改为真实课堂内容',422);
+  }
+  const physicsTokens=s=>(s.normalize('NFKC').match(/\d+(?:\.\d+)?(?:\s*(?:kg|℃|°C|J|m\/s|Pa|N|V|A|Ω|W|cm|g|s|km\/h|L|m²|cm²))?|[A-Za-zΔδ][\wΔδ+×÷*/()·-]{0,12}\s*=\s*[\wΔδ+×÷*/()·-]{1,35}/g)||[])
     .map(v=>v.replace(/\s/g,'')).sort().join('|');
-  if(physicsTokens(edited)!==physicsTokens(composeFeedback(meta,facts)))
-    throw new AppError('文案中的数字、单位或公式与课堂要点不一致，请修改共用要点后再生成',422);
+  if(!allowNaturalCopy){
+    if(physicsTokens(edited)!==physicsTokens(composeFeedback(meta,facts)))
+      throw new AppError('文案中的数字、单位或公式与课堂要点不一致，请修改共用要点后再生成',422);
+  }else{
+    const grounded=new Set((([facts.condition,...(facts.steps||[]),...(facts.knowledge||[]),...(facts.methods||[])].join('\n'))
+      .normalize('NFKC').match(/\d+(?:\.\d+)?\s*(?:kg|℃|°C|J|m\/s|Pa|N|V|A|Ω|W|cm|g|s|km\/h|L|m²|cm²)/g)||[]).map(v=>v.replace(/\s/g,'')));
+    const editedUnits=(edited.normalize('NFKC').match(/\d+(?:\.\d+)?\s*(?:kg|℃|°C|J|m\/s|Pa|N|V|A|Ω|W|cm|g|s|km\/h|L|m²|cm²)/g)||[]).map(v=>v.replace(/\s/g,''));
+    const extra=editedUnits.filter(tok=>!grounded.has(tok));
+    if(extra.length)throw new AppError('文案出现未在课堂要点核对过的物理数值（'+extra.join('、')+'），请先核对共用要点',422);
+  }
   return edited;
 }
 
-export function sheetData(meta,facts) {
+export function sheetData(meta,facts,lessonData=null) {
   const sections=[];
   if(facts.knowledge.length)sections.push({label:'核心知识',items:facts.knowledge.slice(0,4)});
   if(facts.methods.length)sections.push({label:'做题方法',items:facts.methods.slice(0,3),numbered:true});
@@ -354,10 +368,30 @@ export function sheetData(meta,facts) {
   const mistakes=[...new Set([...(facts.mistakes||[]),...(facts.mistake?[facts.mistake]:[])])];
   if(mistakes.length)sections.push({label:'易错提醒',items:mistakes.slice(0,2)});
   if(sections.length<2)throw new AppError('可用于复习图的课堂内容不足，请补充知识点或方法',422);
-  return feedbackOutput({kind:'sheet',title:feedbackTopic(meta,facts),lesson:meta.grade || '',sections});
+  return feedbackOutput({kind:'sheet',title:feedbackTopic(meta,facts),lesson:meta.grade || '',sections,...(lessonData?{lessonData}:{})});
 }
-export const promoData = (meta,facts) => feedbackOutput({kind:'promo',title:feedbackTopic(meta,facts),lesson:meta.grade || '',
-  hook:facts.hook||facts.knowledge[0]||facts.topic,knowledge:facts.knowledge,methods:facts.methods,parent:facts.parent||'复习时请孩子说清每一步的判断依据。'});
+export const promoData = (meta,facts,lessonData=null) => feedbackOutput({kind:'promo',title:feedbackTopic(meta,facts),lesson:meta.grade || '',
+  hook:lessonData?.feedbackCard?.headline||facts.hook||facts.knowledge[0]||facts.topic,
+  knowledge:facts.knowledge,methods:facts.methods,
+  parent:facts.parent||'复习时请孩子说清每一步的判断依据。',...(lessonData?{lessonData}:{})});
+export const momentsCardData = (meta,facts,lessonData=null) => feedbackOutput({kind:'moments',title:feedbackTopic(meta,facts),lesson:meta.grade || '',
+  hook:lessonData?.momentsCard?.headline||facts.hook||facts.knowledge[0]||facts.topic,
+  knowledge:facts.knowledge,methods:facts.methods,
+  parent:facts.parent||'复习时请孩子说清每一步的判断依据。',...(lessonData?{lessonData}:{})});
+export const coverCardData = (meta,facts,lessonData=null) => feedbackOutput({kind:'cover',title:feedbackTopic(meta,facts),lesson:meta.grade || '',
+  hook:lessonData?.animeCover?.highlightLine||lessonData?.momentsCard?.headline||facts.hook||facts.topic,
+  knowledge:facts.knowledge,methods:facts.methods,mistakes:facts.mistakes,
+  ...(lessonData?{lessonData}:{})});
+export function formatTitlesText(trafficTitles){
+  const list=Array.isArray(trafficTitles)?trafficTitles.map(v=>withoutLessonNumber(String(v||''),{heading:true}).trim()).filter(Boolean):[];
+  if(!list.length)return '';
+  const lines=['【主推流量标题】',list[0]];
+  if(list.length>1){
+    lines.push('','【备选流量标题】');
+    list.slice(1).forEach((item,idx)=>lines.push(`${idx+1}. ${item}`));
+  }
+  return lines.join('\n')+'\n';
+}
 
 export function createImageRenderer(program, python) {
   return (data, output) => runTool(python,[join(program,'scripts','render-teaching-image.py'),output],
@@ -369,26 +403,35 @@ export function createLessonReportRenderer(program, python) {
     {stdin:JSON.stringify(data),timeout:90_000});
 }
 
-export async function verifyPng(file) {
+export async function verifyPng(file,{expectedWidth=null,minHeight=900,maxHeight=14000}={}) {
   const image = await readFile(file);
-  if (image.length < 40 || image.subarray(0,8).toString('hex') !== '89504e470d0a1a0a' ||
-      image.readUInt32BE(16) !== 1600 || image.readUInt32BE(20) < 1000) throw new AppError('配图文件未通过 PNG 校验',422);
+  if (image.length < 40 || image.subarray(0,8).toString('hex') !== '89504e470d0a1a0a') {
+    throw new AppError('配图文件未通过 PNG 头校验',422);
+  }
+  const width=image.readUInt32BE(16),height=image.readUInt32BE(20);
+  const validWidth=expectedWidth?width===expectedWidth:(width===1600||width===1080);
+  if (!validWidth || height < minHeight || height > maxHeight) {
+    throw new AppError(`配图尺寸未通过校验（${width}×${height}）`,422);
+  }
   return image;
 }
 
 export async function safeFolder(root, ...parts) {
-  // A year folder can be an alias to another folder in the feedback library.
-  // Resolve and check containment before creating its children or writing files.
+  // macOS exposes some ordinary locations through parent aliases (for example
+  // /tmp -> /private/tmp). Reject a symlink at the configured root itself,
+  // then use the canonical root for all child containment checks.
   const configured = resolve(root);
   await mkdir(configured,{recursive:true,mode:0o700});
-  if (await realpath(configured) !== configured) throw new AppError('输出根目录不能是符号链接',422);
-  let dir = configured;
+  const rootInfo=await lstat(configured);
+  if(rootInfo.isSymbolicLink()||!rootInfo.isDirectory())throw new AppError('输出根目录必须是本机真实文件夹',422);
+  const actualRoot=await realpath(configured);
+  let dir = actualRoot;
   for (const part of parts) {
     const next = join(dir,part);
     if (!next.startsWith(dir+sep) || next.slice(dir.length+1).includes(sep)) throw new AppError('输出目录名无效');
     await mkdir(next,{mode:0o700}).catch(error=>{if(error.code!=='EEXIST')throw error;});
     const actual = await realpath(next);
-    if (!actual.startsWith(configured+sep) || !(await stat(actual)).isDirectory()){
+    if (!actual.startsWith(actualRoot+sep) || !(await stat(actual)).isDirectory()){
       throw new AppError('输出子目录不是反馈文件夹内的有效目录',422);
     }
     dir = actual;
@@ -396,22 +439,129 @@ export async function safeFolder(root, ...parts) {
   return dir;
 }
 
-async function feedbackDestination(root, meta, facts, generatedDate) {
-  const date = meta.date || generatedDate;
+export async function sourceArchiveFolder(root,date,name,id,grade='') {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0,10) !== date) throw new AppError('课后成品日期无效');
-  const grade = safeName(meta.grade, '年级待确认');
-  const topic = safeName(feedbackTopic(meta,facts), '课堂反馈');
-  const dir = await safeFolder(root, date.slice(5,7)+'月', grade);
-  const stem = [date, grade, topic].join('_');
-  return {date, dir, stem};
+      new Date(date).toISOString().slice(0,10) !== date) throw new AppError('素材归档日期无效');
+  const sourceName=cleanArchiveLabel(basename(String(name||'').replace(/\.[^.]+$/,'')),'课堂内容').slice(0,52);
+  // The visible folder follows the teacher's date + lesson-content naming
+  // rule. The stable source ID stays in the database and is added to an
+  // individual source filename only when two different files would collide.
+  const folderName=safeName([date,sourceName].filter(Boolean).join('_'),'课堂内容').slice(0,80);
+  return safeFolder(root,'课堂反馈',date,folderName);
 }
 
-export async function saveFeedbackPair({root, meta, facts, body, image, promo, generatedDate}) {
+function archiveDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value)) ||
+      new Date(value).toISOString().slice(0,10) !== value) throw new AppError('素材归档日期无效');
+  return value;
+}
+
+export async function classroomArchiveFolder(root,date,recordingFolder) {
+  const name=safeName(recordingFolder,'课堂录音').slice(0,64);
+  return safeFolder(root,'课堂反馈',archiveDate(date),name);
+}
+
+export async function videoArchiveFolder(root,date,topic) {
+  const name=cleanArchiveLabel(topic,'录课素材').slice(0,64);
+  return safeFolder(root,'视频',archiveDate(date),name);
+}
+
+export async function saveClassroomDeliverables({root,meta,facts,body,image,parentText,promo,momentsImage=null,coverImage=null,titlesText='',generatedDate,source}) {
+  const date=archiveDate(source?.date||meta.date||generatedDate);
+  const topic=cleanArchiveLabel(feedbackTopic(meta,facts),'物理课堂回顾');
   body=withoutLessonNumber(body,{heading:true});
-  const {date, dir, stem} = await feedbackDestination(root, meta, facts, generatedDate);
+  parentText=withoutLessonNumber(parentText,{heading:true});
+  if(!body.trim()||!parentText.trim())throw new AppError('朋友圈文案或家长反馈为空，成品没有保存',422);
+  const dir=source?.folder
+    ? await (async()=>{
+        const rootPath=await realpath(resolve(root)).catch(()=>null),actual=await realpath(resolve(source.folder)).catch(()=>null);
+        if(!actual||!actual.startsWith(rootPath+sep))throw new AppError('课堂成品目录不在教育反馈文件夹内',422);
+        const parts=actual.slice(rootPath.length+1).split(sep);
+        if(parts.length<3||parts[0]!=='课堂反馈'||parts[1]!==date)throw new AppError('课堂成品目录与录音日期不一致',422);
+        return actual;
+      })()
+    : await classroomArchiveFolder(root,date,safeName(source?.name||topic,'课堂录音'));
+  const review=await verifyPng(image,{expectedWidth:1600,minHeight:1000});
+  const poster=await verifyPng(promo,{expectedWidth:1600,minHeight:1000});
+  const momentsBytes=momentsImage?await verifyPng(momentsImage,{expectedWidth:1080,minHeight:900,maxHeight:1400}):null;
+  const coverBytes=coverImage?await verifyPng(coverImage,{expectedWidth:1080,minHeight:1300,maxHeight:1400}):null;
+  const normalizedTitles=String(titlesText||'').trim();
+  const temporary=await mkdtemp(join(dir,'.classroom-'));
+  const outputs=[
+    ...(coverBytes?[{key:'coverImagePath',suffix:'_封面图.png',bytes:coverBytes,verify:{kind:'png',opts:{expectedWidth:1080,minHeight:1300,maxHeight:1400}}}]:[]),
+    ...(normalizedTitles?[{key:'titlesPath',suffix:'_发布标题.txt',bytes:Buffer.from(normalizedTitles+'\n','utf8'),verify:{kind:'text',expected:normalizedTitles+'\n'}}]:[]),
+    {key:'txtPath',suffix:'_朋友圈文案.txt',bytes:Buffer.from(body,'utf8'),verify:{kind:'text',expected:body}},
+    ...(momentsBytes?[{key:'momentsImagePath',suffix:'_朋友圈配图.png',bytes:momentsBytes,verify:{kind:'png',opts:{expectedWidth:1080,minHeight:900,maxHeight:1400}}}]:[]),
+    {key:'promoPath',suffix:'_反馈图.png',bytes:poster,verify:{kind:'png',opts:{expectedWidth:1600,minHeight:1000}}},
+    {key:'parentPath',suffix:'_家长反馈.txt',bytes:Buffer.from(parentText,'utf8'),verify:{kind:'text',expected:parentText}},
+    {key:'pngPath',suffix:'_复习图.png',bytes:review,verify:{kind:'png',opts:{expectedWidth:1600,minHeight:1000}}}
+  ].map(output=>({...output,staged:join(temporary,output.suffix)}));
+  try {
+    for(const output of outputs){
+      await writeFile(output.staged,output.bytes,{mode:0o600});
+      if(output.verify.kind==='text'){
+        if(await readFile(output.staged,'utf8')!==output.verify.expected)throw new AppError('课堂文案写入校验失败',422);
+      }else{
+        await verifyPng(output.staged,output.verify.opts);
+      }
+    }
+    const stem=safeName(topic,'物理课堂回顾');
+    for(let version=1;version<=10_000;version++){
+      const prefix=stem+(version===1?'':'_v'+version);
+      const files=outputs.map(output=>({...output,path:join(dir,prefix+output.suffix)}));
+      const linked=[];
+      try {
+        for(const file of files){await link(file.staged,file.path);linked.push(file.path);}
+        const result=Object.fromEntries(files.map(file=>[file.key,file.path]));
+        return {...result,dir,version,date,
+          dateSource:source?.date?'录音日期':meta.date?'上课日期':'生成日期'};
+      } catch(error) {
+        for(const path of linked)await rm(path,{force:true});
+        if(error.code!=='EEXIST')throw error;
+        const identical=await Promise.all(files.map(async(file)=>{
+          const current=await readFile(file.path).catch(()=>null);
+          return current?.equals(file.bytes)===true;
+        }));
+        if(identical.every(Boolean)){
+          const result=Object.fromEntries(files.map(file=>[file.key,file.path]));
+          return {...result,dir,version,date,
+            dateSource:source?.date?'录音日期':meta.date?'上课日期':'生成日期'};
+        }
+      }
+    }
+    throw new AppError('同名版本过多，请调整本课主题',409);
+  } finally {await rm(temporary,{recursive:true,force:true});}
+}
+
+async function feedbackDestination(root, meta, facts, generatedDate, source={}) {
+  const date = source.date || meta.date || generatedDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0,10) !== date) throw new AppError('课后成品日期无效');
+  const grade = cleanArchiveLabel(meta.grade,'');
+  const topic = cleanArchiveLabel(feedbackTopic(meta,facts),'课堂反馈');
+  const sourceId=source.id||hash(JSON.stringify([date,grade,topic])).slice(0,8);
+  let dir;
+  if(source.folder){
+    const configured=await realpath(resolve(root)).catch(()=>null),actual=await realpath(resolve(source.folder)).catch(()=>null);
+    if(!actual||!actual.startsWith(configured+sep))throw new AppError('课堂成品目录不在教育反馈文件夹内',422);
+    const parts=actual.slice(configured.length+1).split(sep);
+    if(parts.length<3||parts[0]!=='课堂反馈'||parts[1]!==date)throw new AppError('课堂成品目录与录音日期不一致',422);
+    dir=actual;
+  }else dir=await sourceArchiveFolder(root,date,topic,sourceId,grade);
+  const dirs={copy:'朋友圈文案',report:'学习报告',review:'课堂反馈',parent:'家长反馈',
+    moments:'朋友圈配图',promo:'宣发配图',group:'班级群文案',quiz:'课后自测'};
+  const stem = topic;
+  return {date, dir, dirs, stem};
+}
+
+export async function saveFeedbackPair({root, meta, facts, body, image, promo, generatedDate, source}) {
+  body=withoutLessonNumber(body,{heading:true});
+  const {date, dir, dirs, stem} = await feedbackDestination(root, meta, facts, generatedDate, source);
   const temporary = await mkdtemp(join(dir,'.feedback-'));
   try {
+    const copyDir=await safeFolder(root,'课堂反馈',date,basename(dir),dirs.copy);
+    const momentsDir=await safeFolder(root,'课堂反馈',date,basename(dir),dirs.moments);
+    const promoDir=promo?await safeFolder(root,'课堂反馈',date,basename(dir),dirs.promo):null;
     const txt = join(temporary,'文案.txt'), png = join(temporary,'配图.png');
     await writeFile(txt,body,{mode:0o600});
     await writeFile(png,await verifyPng(image),{mode:0o600});
@@ -421,8 +571,8 @@ export async function saveFeedbackPair({root, meta, facts, body, image, promo, g
     await verifyPng(png);
     for (let version=1; version<=10_000; version++) {
       const prefix=stem+(version===1?'':'_v'+version);
-      const txtPath=join(dir,prefix+'_朋友圈文案.txt'),pngPath=join(dir,prefix+'_朋友圈配图.png');
-      const promoPath=promo?join(dir,prefix+'_宣发配图.png'):null;
+      const txtPath=join(copyDir,prefix+'_朋友圈文案.txt'),pngPath=join(momentsDir,prefix+'_朋友圈配图.png');
+      const promoPath=promo?join(promoDir,prefix+'_宣发图.png'):null;
       const linked=[];
       try {
         for(const [source,path] of [[txt,txtPath],[png,pngPath],[poster,promoPath]]){
@@ -431,7 +581,7 @@ export async function saveFeedbackPair({root, meta, facts, body, image, promo, g
         if (await readFile(txtPath,'utf8') !== body) throw new AppError('成品文案校验失败',422);
         await verifyPng(pngPath);
         if(promoPath)await verifyPng(promoPath);
-        return {txtPath,pngPath,...(promoPath?{promoPath}:{}),dir,version,date,dateSource:meta.date?'上课日期':'生成日期'};
+        return {txtPath,pngPath,...(promoPath?{promoPath}:{}),dir,version,date,dateSource:source?.date?'录音日期':meta.date?'上课日期':'生成日期'};
       } catch(error) {
         for(const path of linked)await rm(path,{force:true});
         if (error.code!=='EEXIST') throw error;
@@ -441,16 +591,17 @@ export async function saveFeedbackPair({root, meta, facts, body, image, promo, g
   } finally { await rm(temporary,{recursive:true,force:true}); }
 }
 
-export async function saveReviewImage({root,meta,facts,image,generatedDate}){
-  const {date, dir, stem} = await feedbackDestination(root, meta, facts, generatedDate);
+export async function saveReviewImage({root,meta,facts,image,generatedDate,source}){
+  const {date, dir, dirs, stem} = await feedbackDestination(root, meta, facts, generatedDate, source);
+  const reviewDir=await safeFolder(root,'课堂反馈',date,basename(dir),dirs.review);
   const png=await verifyPng(image);
   const temporary=await mkdtemp(join(dir,'.review-'));
   try{
-    const source=join(temporary,'复习图.png');
-    await writeFile(source,png,{mode:0o600});
+    const stagedPng=join(temporary,'复习图.png');
+    await writeFile(stagedPng,png,{mode:0o600});
     for(let version=1;version<=10_000;version++){
-      const pngPath=join(dir,stem+(version===1?'':'_v'+version)+'_课堂复习图.png');
-      try{await link(source,pngPath);}
+      const pngPath=join(reviewDir,stem+(version===1?'':'_v'+version)+'_课堂复习图.png');
+      try{await link(stagedPng,pngPath);}
       catch(error){
         if(error.code!=='EEXIST')throw error;
         // Reuse a complete file after an interrupted save or repeat upload.
@@ -458,21 +609,21 @@ export async function saveReviewImage({root,meta,facts,image,generatedDate}){
         if(!previous?.equals(png))continue;
       }
       await verifyPng(pngPath);
-      return {pngPath,dir,version,date,dateSource:meta.date?'上课日期':'生成日期'};
+      return {pngPath,dir,version,date,dateSource:source?.date?'录音日期':meta.date?'上课日期':'生成日期'};
     }
     throw new AppError('同名版本过多，请修改课次主题',409);
   }finally{await rm(temporary,{recursive:true,force:true});}
 }
 
-export async function saveLearningFeedback({root,meta,facts,body,image,generatedDate,renderReport,ranges,factSource,parentText,groupText,practiceText,promo}) {
-  const {date, dir, stem} = await feedbackDestination(root, meta, facts, generatedDate);
+export async function saveLearningFeedback({root,meta,facts,body,image,generatedDate,renderReport,ranges,factSource,parentText,groupText,practiceText,promo,source}) {
+  const {date, dir, dirs, stem} = await feedbackDestination(root, meta, facts, generatedDate, source);
   const topic=feedbackTopic(meta,facts);
-  const grade=meta.grade || '年级待确认';
+  const grade=meta.grade || '';
   body=withoutLessonNumber(body,{heading:true});
   parentText=withoutLessonNumber(parentText,{heading:true});
   groupText=withoutLessonNumber(groupText,{heading:true});
   practiceText=withoutLessonNumber(practiceText,{heading:true});
-  const dateSource=meta.date?'上课日期':'生成日期';
+  const dateSource=source?.date?'录音日期':meta.date?'上课日期':'生成日期';
   const temporary=await mkdtemp(join(dir,'.bundle-'));
   try {
     const outputs=[
@@ -483,7 +634,12 @@ export async function saveLearningFeedback({root,meta,facts,body,image,generated
       ...(groupText?[{key:'groupPath',suffix:'_年级群稿.txt'}]:[]),
       ...(practiceText?[{key:'practicePath',suffix:'_课后自测题单.txt'}]:[]),
       ...(promo?[{key:'promoPath',suffix:'_宣发图.png'}]:[])
-    ].map(output=>({...output,source:join(temporary,output.suffix)}));
+    ].map(output=>({...output,category:dirs[({docxPath:'report',pngPath:'review',txtPath:'copy',parentPath:'parent',groupPath:'group',practicePath:'quiz',promoPath:'promo'})[output.key]],source:join(temporary,output.suffix)}));
+    if(promo){
+      const promoOutput=outputs.find(output=>output.key==='promoPath');
+      outputs.push({...promoOutput,key:'momentsImagePath',suffix:'_朋友圈配图.png',category:dirs.moments});
+    }
+    for(const output of outputs)output.folder=await safeFolder(root,'课堂反馈',date,basename(dir),output.category);
     const [report,review,copy]=outputs;
     await renderReport({date,dateSource,grade,topic,facts:feedbackOutput(facts),ranges,factSource},report.source);
     await writeFile(review.source,await verifyPng(image),{mode:0o600});
@@ -498,7 +654,7 @@ export async function saveLearningFeedback({root,meta,facts,body,image,generated
     }
     for(let version=1;version<=10_000;version++){
       const prefix=stem+(version===1?'':'_v'+version);
-      const files=outputs.map(output=>({...output,path:join(dir,prefix+output.suffix)}));
+      const files=outputs.map(output=>({...output,path:join(output.folder,prefix+output.suffix)}));
       const result={dir,version,date,dateSource,...Object.fromEntries(files.map(file=>[file.key,file.path]))};
       const linked=[];
       try {
@@ -522,38 +678,32 @@ export async function saveLearningFeedback({root,meta,facts,body,image,generated
 
 export async function publishLessonFiles(root, folder, saved) {
   const dir = await safeFolder(root, folder);
-  const stage = await mkdtemp(join(dir, '.delivery-'));
   const files = [
-    ['家长反馈.txt', saved.parentPath], ['课堂复习图.png', saved.pngPath],
-    ['朋友圈文案.txt', saved.txtPath], ['朋友圈配图.png', saved.promoPath]
+    ['家长反馈','家长反馈.txt', saved.parentPath], ['课堂反馈','课堂复习图.png', saved.pngPath],
+    ['朋友圈文案','朋友圈文案.txt', saved.txtPath], ['宣发配图','宣发图.png', saved.promoPath]
   ];
-  const replaced = [];
+  const linked=[];
   try {
-    for (const [index,[name,source]] of files.entries()) {
-      const path = join(dir, name);
-      const prior = await lstat(path).catch(error => {
-        if (error.code!=='ENOENT') throw error;
-        return null;
-      });
-      if (prior && !prior.isFile()) throw new AppError('课次文件夹有一个同名项目无法替换。');
-      if (prior) await link(path, join(stage, 'old-'+index));
-      const bytes = await readFile(source);
-      if (!bytes.length) throw new AppError('有一份课堂成品为空，请重试。');
-      await writeFile(join(stage, name), bytes, {mode:0o600});
-    }
-    for (const [index,[name]] of files.entries()) {
-      await rename(join(stage, name), join(dir, name));
-      replaced.push([index,name]);
+    for(const [category,name,source] of files){
+      if(!source)continue;
+      const categoryDir=await safeFolder(root,folder,category);
+      const bytes=await readFile(source);
+      if(!bytes.length)throw new AppError('有一份课堂成品为空，请重试。');
+      for(let version=1;version<=10_000;version++){
+        const suffix=version===1?'':'_v'+version;
+        const path=join(categoryDir,name.replace(/(\.[^.]+)$/u,suffix+'$1'));
+        try{await link(source,path);linked.push(path);break;}
+        catch(error){
+          if(error.code!=='EEXIST')throw error;
+          const current=await readFile(path).catch(()=>null);
+          if(current?.equals(bytes))break;
+        }
+        if(version===10_000)throw new AppError('同名课后成品版本过多，请检查课次文件夹。',409);
+      }
     }
     return dir;
   } catch (error) {
-    for (const [index,name] of replaced.reverse()) {
-      try { await rename(join(stage, 'old-'+index), join(dir,name)); }
-      catch (restore) {
-        if (restore.code!=='ENOENT') throw restore;
-        await rm(join(dir,name), {force:true});
-      }
-    }
+    for(const path of linked)await rm(path,{force:true});
     throw error;
-  } finally { await rm(stage, {recursive:true,force:true}); }
+  }
 }

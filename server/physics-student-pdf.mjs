@@ -3,6 +3,7 @@ import { access, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
+const bundledPython = process.env.EXAM_EXPORT_PYTHON || "python3";
 const IMAGE_ID = /^[a-zA-Z0-9_-]{8,80}$/;
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
@@ -53,8 +54,7 @@ export function studentPdfProjection(payload) {
 }
 
 /** Only call after studentQuestionSetPayload has checked review + current hashes. */
-export async function exportStudentQuestionPdf({ payload, dataDir, root,
-  pythonPath = process.env.EXAM_EXPORT_PYTHON || resolve(root, ".venv", "bin", "python"), timeoutMs = 60000 }) {
+export async function exportStudentQuestionPdf({ payload, dataDir, root, pythonPath = process.env.EXAM_EXPORT_PYTHON || bundledPython, timeoutMs = 60000 }) {
   if (activeExports >= 2) throw new StudentPdfError("已有两份学生卷正在生成，请稍后重试", 429);
   activeExports++;
   let workDir;

@@ -60,3 +60,9 @@ input[type="checkbox"]{accent-color:var(--v2-green);width:17px;height:17px}
 }
 .diagnosis-practice input { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
 .diagnosis-practice span span, .diagnosis-practice small { display: block; }
+
+.assessment-pick-list{display:grid;gap:8px;max-height:340px;overflow:auto;padding-inline-start:20px}
+.assessment-pick-list li{overflow-wrap:anywhere}
+.assessment-pick-list input{inline-size:auto;margin-inline-end:4px}
+.assessment-question img{display:block;max-inline-size:100%;height:auto;margin:12px 0}
+.assessment-question p{white-space:pre-wrap;overflow-wrap:anywhere}

@@ -20,7 +20,7 @@ const wbPages = [
   ["setup", "名单与课程", "管理班级与学生，准备每一次课程", "users"],
   ["ai", "AI 配置", "查看连接状态，按需调整识别设置", "edit"],
   ["agent", "智能助手", "围绕当前课程，和你的教学助手一起思考", "msg"],
-  ["recording", "录课快剪", "按知识点剪出完整讲解", "file"],
+  ["recording", "录课快剪", "整条原片加外框与知识图卡", "file"],
   ["moments", "语音识别与朋友圈反馈", "上传课堂录音，一次生成报告、复习图和朋友圈文案", "msg"],
 ];
 
@@ -237,22 +237,26 @@ function wbHeader() {
   const page = wbPages.find(function (p) { return p[0] === state.active; }) || wbPages[0];
   const key = page[0];
   const isClass = key === "classroom";
+  const isRecording = key === "recording";
+  const isContextless = isClass || isRecording;
   const lesson = state.lesson;
   const lessonNo = String(lesson.lessonNo || "");
   const displayNo = /^\d+$/.test(lessonNo) ? lessonNo.padStart(2, "0") : "";
-  const title = isClass && lesson.topic ? lesson.topic : page[1];
+  const title = isClass ? "课堂录音" : page[1];
   const lessonMeta = wbLessonMeta(lesson, !isClass || !displayNo);
-  const kicker = {classroom:"课程记录", overview:"本次测评", feedback:"课后跟进", outreach:"发布与咨询"}[key];
-  const showLesson = !["outreach", "recording", "moments", "setup", "ai", "agent", "exam"].includes(key);
+  const kicker = {classroom:"上传后自动整理", recording:"日期归档 · 主题自动提取", overview:"本次测评", feedback:"课后跟进", promo:"课后宣发", outreach:"发布与咨询"}[key];
+  const imageKey = key === "promo" ? "outreach" : key;
+  const showLesson = !["outreach", "recording", "moments", "setup", "ai", "agent", "exam", "classroom"].includes(key);
   return '<div class="workbench-topline editorial-topline"><span>教学工作台 <span class="breadcrumb-separator">/</span> ' + escapeHtml(page[1]) +
     '</span><div class="editorial-local"><span class="local-badge"><i></i> 本机使用</span><span class="header-save" data-save-indicator role="status">' + wbSaveIndicator() + '</span><button class="ghost header-retry" data-save-retry hidden>重试保存</button></div></div>' +
     '<div class="topbar editorial-hero" data-editorial-page="' + escapeAttr(key) + '">' +
+    '<img class="editorial-hero-image" src="/assets/editorial/' + escapeAttr(imageKey) + '.jpg" width="768" height="432" alt="" fetchpriority="high">' +
     '<div class="editorial-hero-copy">' +
-    (isClass && displayNo ? '<span class="editorial-classno">第 <b>' + escapeHtml(displayNo) + '</b> 讲</span>' :
+    (!isContextless && displayNo ? '<span class="editorial-classno">第 <b>' + escapeHtml(displayNo) + '</b> 讲</span>' :
      kicker ? '<span class="editorial-kicker">' + kicker + '</span>' : '') +
     '<h2 data-editorial-title>' + escapeHtml(title) + '</h2><p>' + escapeHtml(page[2]) + '</p>' +
     (showLesson && lessonMeta ? '<p class="editorial-lesson">' + lessonMeta + '</p>' : '') +
-    (isClass ? '<div class="editorial-hero-actions"><button type="button" class="editorial-jump" data-editorial-jump="classroom-delivery">宣发素材 <span aria-hidden="true">↓</span></button><button type="button" class="editorial-jump" data-editorial-jump="classroom-prepare">备课 <span aria-hidden="true">↓</span></button></div>' : '') +
+    (isClass ? '<div class="editorial-hero-actions"><button type="button" class="editorial-jump" data-editorial-jump="classroom-upload">上传课堂录音 <span aria-hidden="true">↓</span></button></div>' : '') +
     '</div></div>' +
     (historyEnabledForActive() ? '<details class="history-drawer" data-detail="history-' + state.active + '"><summary>查看历史记录 <span>按年份、学期与课次查找</span></summary><div class="history-drawer-body"><p class="hint">这里查询历史记录，不会改变当前录入的课程。载入历史需点击对应记录的按钮。</p>' + historyControlsView(state.active) + '</div></details>' : "");
 }

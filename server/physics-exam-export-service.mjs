@@ -12,6 +12,7 @@ const FORMATS = {
   "retest-pdf": { ext: "pdf", mime: "application/pdf", audience: "student", section: "retest" },
   "teacher-pdf": { ext: "pdf", mime: "application/pdf", audience: "teacher", section: "all" },
 };
+const bundledPython = process.env.EXAM_EXPORT_PYTHON || "python3";
 let activeExports = 0;
 
 function fail(response, status, message) {
@@ -30,8 +31,7 @@ async function bodyJSON(request) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
 }
 
-export async function exportPhysicsExamTraining({ plan, format, dataDir, root,
-  pythonPath = process.env.EXAM_EXPORT_PYTHON || resolve(root, ".venv", "bin", "python") }) {
+export async function exportPhysicsExamTraining({ plan, format, dataDir, root, pythonPath = process.env.EXAM_EXPORT_PYTHON || bundledPython }) {
   const spec = FORMATS[format];
   if (!spec) throw new Error("未知导出格式");
   const dto = training.exportPlanDTO(plan, spec);

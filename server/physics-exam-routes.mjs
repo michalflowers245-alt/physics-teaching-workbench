@@ -1,7 +1,8 @@
-import { createReadStream, existsSync, realpathSync, statSync } from "node:fs";
+import { createReadStream, existsSync, statSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { extname, join, resolve, sep } from "node:path";
+import { homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { AppError } from "./store.mjs";
 import { StoreError } from "./physics-exam-store.mjs";
@@ -9,9 +10,13 @@ import { handlePhysicsExamExport } from "./physics-exam-export-service.mjs";
 import { readBody, sendJson } from "./routes.mjs";
 import StudentQuestionSets from "../exam-engine/student-question-set.js";
 import { exportStudentQuestionPdf } from "./physics-student-pdf.mjs";
+import { reviewBatch } from './assessment-review.mjs';
+import { assessmentRetest } from './assessment-retest.mjs';
 import { paperContext, engineWithPanelEvidence, buildPaperDiagnosis, savePaperBinding, createSimilarQuestionSet, assignDiagnosticCorrections } from "./physics-paper-diagnosis.mjs";
 
 const ROOT = "/api/physics-exam";
+const EXAM_LIBRARY_ROOT = resolve(process.env.PHYSICS_EXAM_LIBRARY_ROOT || join(homedir(), "Desktop", "教培资料"));
+const WECHAT_ARCHIVE_ROOT = resolve(process.env.WECHAT_ARCHIVE_ROOT || join(homedir(), "Library", "Containers", "com.tencent.xinWeChat", "Data", "Documents", "xwechat_files"));
 const MAX_ASSET_BYTES = 80 * 1024 * 1024;
 const MAX_ENGINE_BYTES = 45 * 1024 * 1024;
 const assetIdPattern = /^[a-zA-Z0-9_-]{8,80}$/;
@@ -35,6 +40,18 @@ export async function routePhysicsExam(request, response, url, context) {
   }
   if (path === "/library/stats" || path === "/library/report" || path === "/library/search" || path.startsWith("/library/items/")) {
     await routeMaterialLibrary(request, response, path, url, context);
+    return true;
+  }
+  const assess = /^\/assessments\/([^/]+)\/(review-batch|retest)$/.exec(path);
+  if (assess) {
+    if (request.method !== 'POST') throw new AppError('不支持的操作', 405);
+    const sessionId = decodeURIComponent(assess[1]);
+    const body = await jsonBody(request, 64 * 1024);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError('请求格式无效', 400);
+    const result = assess[2] === 'review-batch'
+      ? reviewBatch(context.panelStore, sessionId, body)
+      : assessmentRetest(context.panelStore, context.getStore().getEngine(), sessionId, body);
+    sendJson(response, 200, result);
     return true;
   }
   const diagnosis = /^\/assessments\/([^/]+)\/diagnosis(?:\/(binding|practice|corrections))?$/.exec(path);
@@ -225,38 +242,26 @@ async function routeMaterialLibrary(request, response, path, url, context) {
     sendJson(response, 200, { item: metadata, textPreview: String(textContent || "").slice(0, 20_000), textTruncated: String(textContent || "").length > 20_000 });
     return;
   }
-  await streamLibrarySource(response, item, context.root, context.env || process.env);
+  await streamLibrarySource(response, item, context.root);
 }
 
-function librarySourcePath(path, allowedDirectory) {
-  if (!allowedDirectory) return null;
-  try {
-    const source = realpathSync(path);
-    const allowedRoot = realpathSync(allowedDirectory);
-    return source.startsWith(allowedRoot + sep) && statSync(source).isFile() ? source : null;
-  } catch {
-    return null;
-  }
-}
-
-async function streamLibrarySource(response, item, root, env) {
+async function streamLibrarySource(response, item, root) {
   const extension = String(item.extension || "").replace(/^\./, "").toLowerCase();
   const contentType = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", doc: "application/msword" }[extension] || "application/octet-stream";
   const disposition = extension === "pdf" ? "inline" : "attachment";
   const headers = { "Content-Type": contentType, "Cache-Control": "private, max-age=0, no-store", "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(String(item.fileName || "source"))}`, "X-Content-Type-Options": "nosniff" };
   if (item.sourcePath) {
-    const sourcePath = librarySourcePath(item.sourcePath, env.EXAM_LIBRARY_SOURCE_DIR);
-    if (!sourcePath) { sendJson(response, 404, { error: "source_file_unavailable" }); return; }
+    const sourcePath = resolve(item.sourcePath), allowedRoot = EXAM_LIBRARY_ROOT;
+    if (!(sourcePath === allowedRoot || sourcePath.startsWith(allowedRoot + sep)) || !existsSync(sourcePath) || !statSync(sourcePath).isFile()) { sendJson(response, 404, { error: "source_file_unavailable" }); return; }
     headers["Content-Length"] = String(statSync(sourcePath).size);
     response.writeHead(200, headers); createReadStream(sourcePath).on("error", () => response.destroy()).pipe(response); return;
   }
   if (item.archivePath && item.archiveEntry) {
-    const archivePath = librarySourcePath(item.archivePath, env.EXAM_LIBRARY_ARCHIVE_DIR);
-    if (!archivePath) { sendJson(response, 404, { error: "source_archive_unavailable" }); return; }
-    const python = env.EXAM_IMPORT_PYTHON || resolve(root, ".venv", "bin", "python");
-    if (!existsSync(python)) { sendJson(response, 503, { error: "archive_runtime_unavailable" }); return; }
+    const archivePath = resolve(item.archivePath), allowedRoot = WECHAT_ARCHIVE_ROOT;
+    if (!archivePath.startsWith(allowedRoot + sep) || !existsSync(archivePath) || !statSync(archivePath).isFile()) { sendJson(response, 404, { error: "source_archive_unavailable" }); return; }
     headers["Content-Length"] = String(item.bytes || "");
     response.writeHead(200, headers);
+    const python = process.env.EXAM_IMPORT_PYTHON || "python3";
     const child = spawn(python, [join(root, "scripts", "stream-physics-archive-entry.py"), archivePath, item.archiveEntry], { stdio: ["ignore", "pipe", "ignore"] });
     child.stdout.pipe(response); child.on("error", () => response.destroy()); child.on("close", code => { if (code && !response.writableEnded) response.destroy(); });
     return;

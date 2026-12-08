@@ -68,11 +68,9 @@ async function productionLoadContext(root,draft){
 }
 
 function productionRecordingView(){
-  return '<div data-production-root="recordings">'+v2Card('上传课堂录屏',
-    productionMeta(productionState.videoInput)+'<div class="production-record-options"><label class="production-caption">已有时间码字幕（选填）<input data-production-subtitle type="file" accept=".srt,.vtt,.json"></label>'+
-    '<div data-production-chatcut></div></div><label class="production-drop" data-production-drop><strong>拖入课堂录屏，或点击选择文件</strong><span>支持 MP4、MOV，上传后自动识别题型、考点和讲解边界</span><input data-production-file aria-label="选择课堂录屏" type="file" accept=".mp4,.mov,video/mp4,video/quicktime"></label>'+
-    '<p class="production-notice hint" data-production-note role="status"></p>')+
-    v2Card('剪辑任务和题型分组','<label class="production-history">选择已处理记录<select data-production-history><option value="">请选择录课</option></select></label><div data-production-result aria-live="polite"></div>')+'</div>';
+  return '<div data-production-root="recordings">'+v2Card('录课快剪',
+    '<label class="production-drop" data-production-drop><strong>拖入视频，或点击选择文件</strong><span>支持 MP4、MOV；上传后自动剪辑</span><input data-production-file aria-label="选择课堂录屏" type="file" accept=".mp4,.mov,video/mp4,video/quicktime"></label>'+
+    '<p class="production-notice hint" data-production-note role="status"></p><section class="production-history-list" aria-live="polite"><div class="production-history-heading"><h3>已处理视频</h3><span data-production-history-count>加载中…</span></div><ol data-production-history-items><li class="production-history-empty">剪辑完成后，视频名称、打开链接和时长会显示在这里。</li></ol></section><details class="production-history-box"><summary>查看处理记录与进度</summary><label class="production-history">选择视频<select data-production-history><option value="">加载记录…</option></select></label></details><div data-production-result aria-live="polite"></div>')+'</div>';
 }
 
 function productionMomentsView(){
@@ -90,7 +88,7 @@ function productionMomentsView(){
     v2Card('课堂材料与手动图文',
     '<div class="actions production-import"><button type="button" class="secondary" data-production-use-lesson disabled>带入已确认的题目解析</button></div>'+
     '<label>识别文字或课堂笔记<textarea aria-label="课堂材料" data-production-material rows="8" maxlength="60000" placeholder="上传视频或结束录音后，识别文字会自动填在这里。也可直接粘贴课堂笔记。">'+escapeHtml(draft.material || '')+'</textarea></label>'+
-    '<div class="actions"><button type="button" class="secondary" data-speech-copy>复制识别文字</button><button type="button" class="ghost" data-speech-download>下载 TXT</button><button type="button" class="ghost" data-speech-timing>查看时间码</button></div>'+
+    '<div class="actions"><button type="button" class="secondary" data-speech-copy>复制识别文字</button><button type="button" class="ghost" data-speech-download>打开转写文件夹</button><button type="button" class="ghost" data-speech-timing>查看时间码</button></div>'+
     '<label class="production-check"><input type="checkbox" data-production-consent'+(draft.confirmedPublic?' checked':'')+'> 这份材料可公开，已经去除学生个人信息</label>'+
     '<div class="actions"><button class="primary" data-production-generate>生成文案和图片</button><button type="button" class="ghost" data-production-sample>查看材料填写示例</button></div><p class="production-notice hint" data-production-note role="status"></p>')+'</div>';
 }
@@ -105,16 +103,22 @@ function productionRequest(path,data){
   return Api.request(productionApi+path,data,{timeout:15000});
 }
 
-const productionStatusLabels={queued:'排队中',running:'处理中',uploading:'上传中',generating:'生成中',saving:'保存中',saved:'已保存',done:'已导出',failed:'待重试',review:'待确认',waiting:'等待 ChatCut',preview:'待保存'};
+const productionStatusLabels={queued:'排队中',running:'处理中',uploading:'上传中',generating:'生成中',saving:'保存中',saved:'已保存',done:'已导出',failed:'剪辑未完成',review:'待确认',waiting:'等待 ChatCut',preview:'待保存'};
+
+function productionRecordingStatus(row){
+  if(row.status==='failed'&&(row.hasEquivalentDone||row.equivalentDone))return '这条曾失败，同源成片已完成';
+  return productionStatusLabels[row.status]||row.status;
+}
 
 async function productionList(root){
   const kind=root.dataset.productionRoot;
   const select=root.querySelector('[data-production-history]');
   const rows=await productionRequest('/'+kind);
   if(!root.isConnected)return;
+  if(kind==='recordings')productionRenderHistoryLinks(root,rows);
   const selected=kind==='recordings'?productionState.videoId:productionState.momentsId;
   select.replaceChildren(new Option(kind==='recordings'?'请选择录课':'请选择成品',''));
-  for(const row of rows.filter(r=>kind!=='recordings'||r.purpose!=='transcript'))select.add(new Option(row.name+(row.clipPlan?' · 按题型':'')+' · '+(productionStatusLabels[row.status]||row.status)+' · '+v2Date(row.updated),row.id));
+  for(const row of rows.filter(r=>kind!=='recordings'||r.purpose!=='transcript'))select.add(new Option(row.name+(row.clipPlan==='whole-video-cards-v1'?' · 整条视频':row.clipPlan?' · 按题型':'')+' · '+(kind==='recordings'?productionRecordingStatus(row):(productionStatusLabels[row.status]||row.status))+' · '+v2Date(row.updated),row.id));
   select.value=selected;
 }
 
@@ -128,16 +132,18 @@ function productionPoll(root,id,delay=0,failures=0){
     try{
       const data=await productionRequest('/'+kind+'/'+id);
       if(!isSelected())return;
-      const option=Array.from(root.querySelector('[data-production-history]').options).find(item=>item.value===id);
+      const history=root.querySelector('[data-production-history]');
+      const option=history?Array.from(history.options).find(item=>item.value===id):null;
       if(option){
-        const name=kind==='recordings'?data.name+(data.clipPlan?' · 按题型':''):(data.meta.topic||data.facts?.topic||(data.bundle?'学习反馈':data.reviewOnly?'课堂复习图':'朋友圈草稿'));
-        option.textContent=name+' · '+(productionStatusLabels[data.status]||data.status)+' · '+v2Date(data.updated);
+        const name=kind==='recordings'?data.name+(data.clipPlan==='whole-video-cards-v1'?' · 整条视频':data.clipPlan?' · 按题型':''):(data.meta.topic||data.facts?.topic||(data.bundle?'学习反馈':data.reviewOnly?'课堂复习图':'朋友圈草稿'));
+        option.textContent=name+' · '+(kind==='recordings'?productionRecordingStatus(data):(productionStatusLabels[data.status]||data.status))+' · '+v2Date(data.updated);
       }
       if(failures)productionNote(root,'已重新连上本机服务。');
       if(root.dataset.lastProduction!==(id+data.updated)){
         root.dataset.lastProduction=id+data.updated;
         if(kind==='recordings')productionRenderRecording(root,data);
         else productionRenderMoments(root,data);
+        if(kind==='recordings'&&['done','failed'].includes(data.status))productionList(root).catch(()=>{});
       }
       if(['queued','uploading','running','generating','saving'].includes(data.status))productionPoll(root,id,1400);
     }catch(error){
@@ -206,30 +212,32 @@ function productionChatcutProjects(controls,projects,root){
 function productionBindRecording(){
   const root=document.querySelector('[data-production-root]');
   if(!root)return;
-  productionLoadContext(root,productionState.videoInput).catch(error=>productionNote(root,error.message,true));
-  productionChatcutPicker(root);
-  productionBindHistory(root);
+  root.dataset.lastProduction='';
+  productionPoll(root,productionState.videoId);
+  root.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-history-open-folder]');
+    if(!button||button.disabled)return;
+    button.disabled=true;
+    try{
+      const id=button.dataset.recordId,clipId=button.dataset.clipId;
+      const opened=await productionRequest('/recordings/'+id+'/open-folder',{clipId});
+      toast('已打开文件夹：'+(opened.opened||''));
+    }catch(error){toast(error.message||'打开文件夹失败');}
+    finally{button.disabled=false;}
+  });
   const input=root.querySelector('[data-production-file]'), drop=root.querySelector('[data-production-drop]');
-  root.addEventListener('change',()=>{productionState.videoInput=productionReadMeta(root);});
   const upload=async file=>{
     if(!file||input.disabled)return;
     input.disabled=true;
     drop.setAttribute('aria-busy','true');
     try{
       productionNote(root,'正在上传到本机…');
-      const subtitleFile=root.querySelector('[data-production-subtitle]').files[0];
-      if(subtitleFile?.size>1_500_000)throw new Error('字幕文件过大，请使用精简的 SRT、VTT 或 JSON');
-      const subtitles=subtitleFile?await subtitleFile.text():'';
-      const projectId=root.querySelector('[data-chatcut-project]')?.value;
-      const meta=productionReadMeta(root);
-      const draft=await productionRequest('/recordings',{name:file.name,size:file.size,meta,subtitles,
-        renderer:projectId?'chatcut':'ffmpeg',template:projectId?{projectId,
-          introId:root.querySelector('[data-chatcut-intro]')?.value,outroId:root.querySelector('[data-chatcut-outro]')?.value}:null});
+      const draft=await productionRequest('/recordings',{name:file.name,size:file.size,meta:{}});
       const result=await productionUpload(draft.id,file,percent=>{if(root.isConnected)productionNote(root,'上传到本机 '+percent+'%');});
       productionSelectId('recordings',result.id);
       if(root.isConnected){
+        await productionList(root).catch(()=>{});
         productionNote(root,'视频已上传，后台开始处理。');
-        await productionList(root);
         productionPoll(root,result.id);
       }
     }catch(error){if(root.isConnected)productionNote(root,error.message,true);}
@@ -239,6 +247,7 @@ function productionBindRecording(){
   for(const event of ['dragenter','dragover'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.add('is-dragging');});
   drop.addEventListener('dragleave',()=>drop.classList.remove('is-dragging'));
   drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('is-dragging');upload(e.dataTransfer.files[0]);});
+  productionBindHistory(root);
 }
 
 function productionUpload(id,file,progress){
@@ -263,67 +272,112 @@ function productionSeccode(value){
   return [h,m,s].map(n=>String(n).padStart(2,'0')).join(':')+'.'+String(ms%1000).padStart(3,'0');
 }
 
+function productionHistoryDuration(value){
+  const seconds=Math.max(0,Math.round(Number(value)||0)),h=Math.floor(seconds/3600),m=Math.floor(seconds/60)%60,s=seconds%60;
+  return [h,m,s].map(n=>String(n).padStart(2,'0')).join(':');
+}
+
+function productionRenderHistoryLinks(root,rows){
+  const list=root.querySelector('[data-production-history-items]'),count=root.querySelector('[data-production-history-count]');
+  if(!list||!count)return;
+  const seenSources=new Set(),outputs=[];
+  for(const row of rows)for(const video of row.outputs||[]){
+    if(video.wholeVideo!==true)continue;
+    const key=video.sourceKey||video.fileUrl||video.recordId+':'+video.clipId;
+    if(!seenSources.has(key)){seenSources.add(key);outputs.push(video);}
+  }
+  count.textContent='共 '+outputs.length+' 条完整成片';
+  if(!outputs.length){list.innerHTML='<li class="production-history-empty">完整成片完成后会显示在这里；旧版分段任务保留在“查看处理记录与进度”中。</li>';return;}
+  list.innerHTML=outputs.map(video=>'<li class="production-history-item"><div class="production-history-main"><a href="'+escapeAttr(video.fileUrl)+'" target="_blank" rel="noopener">'+escapeHtml(video.name||'课堂成片')+'</a><span class="production-history-duration">时长 '+productionHistoryDuration(video.duration)+'</span></div><button type="button" class="ghost" data-history-open-folder data-record-id="'+escapeAttr(video.recordId)+'" data-clip-id="'+escapeAttr(video.clipId)+'">打开文件夹</button></li>').join('');
+}
+
 function productionRenderRecording(root,data){
   const result=root.querySelector('[data-production-result]');
   const route='/recordings/'+data.id, base=productionApi+route;
-  const count=data.clips.filter(c=>c.version).length;
-  const elapsed=Object.entries(data.elapsed||{}).map(([k,v])=>({probe:'读取',transcript:'转写',segment:'分段'})[k]+' '+(v/1000).toFixed(2)+'秒').join(' · ');
-  const progress=data.segmentProgress&&data.stage==='提取讲解'?' · '+data.segmentProgress.done+'/'+data.segmentProgress.total+' 段':'';
-  const busy=['uploading','queued','running'].includes(data.status);
+  const busy=['uploading','queued','running','generating','saving'].includes(data.status);
   const activePlayers=Array.from(result.querySelectorAll('video')).some(v=>!v.paused&&!v.ended);
   if(activePlayers&&busy){root.dataset.lastProduction='';return;}
-  const groups=new Map();
-  for(const [index,clip] of data.clips.entries()){
-    const key=data.clipPlan?(clip.group||'待确认'):'';
-    if(!groups.has(key))groups.set(key,[]);
-    groups.get(key).push({clip,index});
+  const stages={queued:'正在排队处理…',uploading:'正在接收视频…',running:'正在处理视频…',generating:'正在处理视频…',saving:'正在保存成片…'};
+  if(busy){
+    const names=['读取原视频','转写本视频讲解','保留并剪辑原视频画面','按时间段绘图卡并合成外框与人声','校验并保存'];
+    const current=data.processing||{};
+    const step=Number(current.step??(data.stage==='提取讲解'?1:data.stage==='整理本视频课堂图卡'?2:data.stage==='导出片段'?3:0));
+    const p=data.segmentProgress;
+    let detail=current.detail||'';
+    let percent=current.percent!==null&&current.percent!==undefined&&Number.isFinite(Number(current.percent))?Math.max(0,Math.min(100,Number(current.percent))):null;
+    if(data.stage==='提取讲解'&&p){
+      const doneSeconds=Number(p.completedSeconds||0),totalSeconds=Number(p.totalSeconds||data.videoDuration||0);
+      detail='语音转写：已完成 '+p.done+' / '+p.total+' 段'+(p.done<p.total?'，正在识别第 '+Math.min(p.done+1,p.total)+' 段':'')+
+        (totalSeconds?' · 已覆盖 '+productionSeccode(doneSeconds)+' / '+productionSeccode(totalSeconds):'');
+      percent=null;
+    }else if(current.total>0&&Number.isFinite(Number(current.done))){
+      detail=current.detail||('已完成 '+current.done+' / '+current.total+' '+(current.unit||'项'));
+      if(percent===null)percent=Math.floor(Number(current.done)/Number(current.total)*100);
+    }
+    const progress=percent===null?'':'<div class="production-progress"><progress max="100" value="'+percent+'" aria-label="'+percent+'%"></progress><span>'+percent+'%</span></div>';
+    const list=names.map((name,index)=>'<li class="'+(index<step?'is-done':index===step?'is-current':'')+'"><span>'+(index<step?'✓':index+1)+'</span>'+name+'</li>').join('');
+    result.innerHTML='<section class="production-progress-card"><div class="production-status"><strong>'+escapeHtml(current.stage||stages[data.status]||'正在处理视频…')+'</strong><span>'+(step+1)+' / 5</span></div>'+progress+
+      '<p class="production-progress-detail">'+escapeHtml(detail||'任务已提交，后台仍在处理；可从“查看已处理视频”继续看进度。')+'</p><ol class="production-step-list">'+list+'</ol>'+productionRenderProcessGuide(data)+'</section>';
+    return;
   }
-  const clipCard=({clip,index})=>{
-    const version=clip.version,url=base+'/clips/'+clip.id+'/file';
-    const topic=clip.tested?'<p class="production-clip-topic"><span>考点</span> '+escapeHtml(clip.tested)+'</p>':'';
-    const preview=clip.questionType?'<details class="production-clip-words"><summary>查看片头与片尾</summary><p>片头 · '+escapeHtml(clip.intro)+'</p><p>片尾 · '+escapeHtml(clip.outro)+'</p></details>':'';
-    return '<article class="production-clip"><div class="section-title-row"><h4>'+escapeHtml(clip.title)+'</h4><span class="production-tag">'+(clip.internal?'仅供内部复习':'已确认可分享')+'</span></div>'+
-      topic+'<p class="hint">原片 '+productionSeccode(clip.start)+' – '+productionSeccode(clip.end)+(version?' · 成片 '+version.duration.toFixed(1)+'秒 · '+escapeHtml(version.mode)+' '+(version.elapsed/1000).toFixed(2)+'秒':'')+'</p>'+
-      (clip.reason||clip.error?'<p class="inline-error">'+escapeHtml(clip.reason||clip.error)+'</p>':'')+
-      preview+(version?'<p class="production-path">'+escapeHtml(version.path)+'</p>':'')+
-      '<div class="actions">'+(version?'<button type="button" class="secondary" data-clip-play="'+index+'">播放片段</button><a class="production-link" href="'+url+'?download=1">下载 MP4</a>':'')+
-      '<button type="button" class="ghost" data-clip-source="'+index+'">看原片区间</button><button type="button" class="secondary" data-clip-edit="'+index+'"'+(busy?' disabled':'')+'>'+(clip.status==='review'?'确认边界并导出':'调整题型或时间')+'</button></div></article>';
-  };
-  const sections=Array.from(groups,([group,clips])=>group
-    ?'<section class="production-clip-category"><h3>'+escapeHtml(group)+'<small>'+clips.length+' 条</small></h3>'+clips.map(clipCard).join('')+'</section>'
-    :clips.map(clipCard).join('')).join('');
-  result.innerHTML='<div class="production-status"><strong>'+escapeHtml(data.stage)+escapeHtml(progress)+'</strong><span>'+count+' 条已导出'+(data.transcriptCached?' · 已复用转写':'')+'</span></div>'+
-    (elapsed?'<p class="hint">'+escapeHtml(elapsed)+'</p>':'')+
-    (data.transcriptWarning?'<p class="hint">'+escapeHtml(data.transcriptWarning)+'</p>':'')+
-    (data.error?'<p class="inline-error">'+escapeHtml(data.error)+'</p>':'')+
-    '<div class="actions">'+(data.hasSource?'<button type="button" class="secondary" data-production-source>预览原片</button>':'')+
-    (data.elapsed?.transcript!=null?'<button type="button" class="secondary" data-production-transcript>查看转写 / 制作反馈</button>':'')+
-    (!busy&&data.videoDuration?'<button type="button" class="secondary" data-production-segments>调整分段</button>':'')+
-    (!busy&&data.hasSource&&data.videoDuration&&!data.clipPlan?'<button type="button" class="primary" data-production-recut>按题型重新剪一版</button>':'')+
-    (count?'<a class="production-link" href="'+base+'/zip">'+(data.clipPlan?'按题型下载 ZIP':'批量下载 ZIP')+'</a>':'')+
-    (['failed','waiting'].includes(data.status)&&data.hasSource?'<button type="button" class="secondary" data-production-retry>重试未完成片段</button>':'')+'</div>'+
-    sections;
-  const player=(url,title,begin,end)=>{
-    const panel=v2Dialog(title,'<video class="production-player" controls playsinline preload="metadata"></video>');
-    const video=panel.querySelector('video');video.src=url;
-    if(begin!=null)video.addEventListener('loadedmetadata',()=>{video.currentTime=begin;},{once:true});
-    if(end!=null)video.addEventListener('timeupdate',()=>{if(video.currentTime>=end&&!video.paused)video.pause();});
-  };
-  v2Action('[data-production-source]',()=>player(base+'/file','原片预览'),result);
-  v2Action('[data-production-transcript]',()=>{
-    productionSelectId('speech',data.id);
-    v2Navigate('moments');
+  const clip=data.clips.find(item=>item.version);
+  if(data.status==='done'&&clip){
+    const v=clip.version;
+    const folder=data.outputFolderPath||data.archiveFolderPath||data.workingFolderPath||'';
+    result.innerHTML='<section class="production-finished"><h3>成片已完成，可直接播放</h3><video class="production-player" controls playsinline preload="metadata" src="'+escapeAttr(v.fileUrl||base+'/clips/'+encodeURIComponent(clip.id)+'/file')+'"></video>'+productionRenderVideoSummary(data,v)+
+      '<details class="production-process-details"><summary>查看处理步骤与参数</summary>'+productionRenderProcessGuide(data,true)+'</details>'+productionFolderAddress(folder)+
+      '<button type="button" class="secondary" data-clip-open-folder="'+escapeAttr(clip.id)+'" data-clip-record-id="'+escapeAttr(clip.outputRecordId||data.id)+'">打开本机成片文件夹</button><p class="hint">WPS 云文档不会自动同步；如需云端预览，请在「我的云文档 → 视频剪辑 → 剪辑后」查看已上传的成片。</p></section>';
+  }else if(['failed','waiting'].includes(data.status)&&data.equivalentDone){
+    const recovered=data.equivalentDone,version=recovered.version;
+    const failed=data.error||data.clips.find(item=>item.status==='failed'&&item.error)?.error||'最终成片校验未通过';
+    const failureStage=data.failureStage||data.clips.find(item=>item.status==='failed'&&item.error)?.failureStage||(/校验|时长|比例|音视频流/.test(failed)?'成片完整性校验':data.stage||'视频导出');
+    const folder=recovered.outputFolderPath||data.outputFolderPath||'';
+    result.innerHTML='<section class="production-finished"><h3>这次尝试失败，但同一视频已有成功成片</h3><p class="hint">失败环节：'+escapeHtml(failureStage)+'。原因：'+escapeHtml(failed)+'。这是较早的一次处理记录；同一原视频的后续任务已成功完成，可以直接播放。</p><video class="production-player" controls playsinline preload="metadata" src="'+escapeAttr(version.fileUrl)+'"></video>'+productionRenderVideoSummary({...data,size:data.size},version)+productionFolderAddress(folder)+'<button type="button" class="secondary" data-clip-open-folder="'+escapeAttr(recovered.clipId)+'" data-clip-record-id="'+escapeAttr(recovered.id)+'">打开成功成片文件夹</button></section>';
+  }else if(['failed','waiting'].includes(data.status)){
+    const failed=data.error||data.clips.find(item=>item.status==='failed'&&item.error)?.error||'最终成片校验未通过';
+    const failureStage=data.failureStage||data.clips.find(item=>item.status==='failed'&&item.error)?.failureStage||(/校验|时长|比例|音视频流/.test(failed)?'成片完整性校验':data.stage||'视频导出');
+    const folder=data.archiveFolderPath||data.outputFolderPath||data.workingFolderPath||'';
+    result.innerHTML='<section class="production-failed"><h3>本次成片未通过检查</h3><p class="inline-error">失败环节：'+escapeHtml(failureStage)+'；原因：'+escapeHtml(failed)+'</p><p class="hint">任务尚未生成可用成片；原视频仍保留在本机。可查看文件夹地址、打开文件夹或重试剪辑。</p>'+productionFolderAddress(folder)+productionRenderProcessGuide(data)+'<button type="button" class="primary" data-production-retry>重试剪辑</button>'+(data.hasSource?'<button type="button" class="secondary" data-clip-open-folder data-clip-record-id="'+escapeAttr(data.id)+'">打开原片与处理文件夹</button>':'')+'</section>';
+  }else{
+    result.innerHTML='<p class="inline-error">本次没有找到成片，请重新上传视频。</p>';
+  }
+  v2Action('[data-clip-open-folder]',async el=>{
+    const recordId=el.dataset.clipRecordId||data.id;
+    const opened=await productionRequest('/recordings/'+recordId+'/open-folder',{clipId:el.dataset.clipOpenFolder||''});
+    toast('已打开文件夹：'+(opened.opened||data.outputFolderPath||''));
   },result);
-  v2Action('[data-clip-source]',el=>{const clip=data.clips[Number(el.dataset.clipSource)];player(base+'/file','原片区间',clip.start,clip.end);},result);
-  v2Action('[data-clip-play]',el=>{const clip=data.clips[Number(el.dataset.clipPlay)];player(base+'/clips/'+clip.id+'/file',clip.version.title);},result);
+  v2Action('[data-clip-copy-folder]',async el=>{
+    await navigator.clipboard.writeText(el.dataset.clipCopyFolder);
+    toast('文件夹地址已复制');
+  },result);
   v2Action('[data-production-retry]',async()=>{await productionRequest(route+'/retry',{});productionPoll(root,data.id);},result);
-  v2Action('[data-clip-edit]',el=>productionEditClip(root,data,data.clips[Number(el.dataset.clipEdit)]),result);
-  v2Action('[data-production-segments]',()=>productionEditSegments(root,data),result);
-  v2Action('[data-production-recut]',async()=>{
-    const revised=await productionRequest(route+'/recut',{});
-    productionSelectId('recordings',revised.id);
-    await productionList(root);productionPoll(root,revised.id);
-  },result);
+}
+
+function productionFolderAddress(path){
+  if(!path)return '<p class="hint">成片文件夹地址将在本机归档成功后显示。</p>';
+  return '<div class="production-folder-address"><strong>文件夹地址</strong><code>'+escapeHtml(path)+'</code><button type="button" class="ghost" data-clip-copy-folder="'+escapeAttr(path)+'">复制地址</button></div>';
+}
+
+function productionFileSize(bytes){
+  const size=Number(bytes||0);
+  if(!Number.isFinite(size)||size<=0)return '文件大小待读取';
+  return size>=1024**3?(size/1024**3).toFixed(2)+' GB':(size/1024**2).toFixed(1)+' MB';
+}
+
+function productionRenderVideoSummary(data,version){
+  const duration=Number(version.duration||0),source=Number(version.sourceDuration||data.videoDuration||0),body=Number(version.bodyDuration||0);
+  const sourceBytes=Number(version.sourceSizeBytes||data.size||0),outputBytes=Number(version.sizeBytes||0);
+  const delta=sourceBytes>0&&outputBytes>0?Math.round((1-outputBytes/sourceBytes)*100):null;
+  const sizeCompare=delta===null?'':delta>=0?' · 比原片小 '+delta+'%':' · 比原片大 '+Math.abs(delta)+'%';
+  const processingSeconds=Number(version.elapsed||0)/1000;
+  const elapsedLabel=processingSeconds>=60?Math.round(processingSeconds/60)+' 分钟':processingSeconds>0?'不足 1 分钟':'记录中';
+  return '<dl class="production-video-summary"><div><dt>原视频时长</dt><dd>'+productionSeccode(source)+'</dd></div><div><dt>保留讲解时长</dt><dd>'+productionSeccode(body||source)+'</dd></div><div><dt>最终成片时长</dt><dd>'+productionSeccode(duration)+'</dd></div><div><dt>原片大小</dt><dd>'+productionFileSize(sourceBytes)+'</dd></div><div><dt>成片大小</dt><dd>'+productionFileSize(outputBytes)+escapeHtml(sizeCompare)+'</dd></div><div><dt>右侧图卡</dt><dd>'+Number(version.knowledgeCards||0)+' 张</dd></div><div><dt>导出耗时</dt><dd>'+elapsedLabel+'</dd></div><div><dt>输出方式</dt><dd>'+escapeHtml(version.mode||'本机 FFmpeg')+'</dd></div></dl>';
+}
+
+function productionRenderProcessGuide(data,complete=false){
+  const steps=['读取原视频时长和画面规格','只转写这条视频的讲解，不查询内部题库','保留原题、手写与讲解画面，准备成片主体','按约一分钟或讲解转折绘制图卡，合成亮色物理外框并轻度处理人声','检查成片音画与时长，写入本机视频文件夹'];
+  const step=complete?5:Number(data.processing?.step??0);
+  return '<ol class="production-process-guide">'+steps.map((label,index)=>'<li class="'+(index<step?'is-done':index===step&&!complete?'is-current':'')+'"><span>'+(index<step?'✓':index+1)+'</span>'+label+'</li>').join('')+'</ol>';
 }
 
 function productionEditSegments(root,data){
@@ -391,13 +445,20 @@ function productionBindSpeech(root,material,consent,update){
   const input=root.querySelector('[data-speech-file]'),drop=root.querySelector('[data-speech-drop]'),
     select=root.querySelector('[data-speech-history]'),note=root.querySelector('[data-speech-note]'),
     actions=root.querySelector('[data-speech-actions]'),mic=root.querySelector('[data-speech-mic]'),
-    copy=root.querySelector('[data-speech-copy]'),download=root.querySelector('[data-speech-download]'),
+    copy=root.querySelector('[data-speech-copy]'),reveal=root.querySelector('[data-speech-download]'),
     timing=root.querySelector('[data-speech-timing]'),auto=root.querySelector('[data-speech-auto]');
   let transcript, selection=0;
   const show=(message,error=false)=>{note.textContent=message;note.classList.toggle('inline-error',error);};
   const refresh=()=>{
-    copy.disabled=download.disabled=!material.value.trim();
+    copy.disabled=!material.value.trim();
+    reveal.disabled=!transcript;
+    reveal.title=transcript?'在 Finder 中打开这次转写所在文件夹':'选择并完成语音识别后可打开转写文件夹';
     timing.disabled=!transcript;
+  };
+  const openTranscriptFolder=async()=>{
+    if(!transcript?.id)throw new Error('请先选择一条已完成识别的录音');
+    await productionRequest('/recordings/'+transcript.id+'/open-folder',{transcript:true});
+    toast('已在 Finder 中打开转写文件夹');
   };
   material.addEventListener('input',refresh);
   refresh();
@@ -463,8 +524,8 @@ function productionBindSpeech(root,material,consent,update){
         show('识别完成。下方已有编辑中的课堂材料。');
         const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='用这次转写替换课堂材料';
         button.onclick=()=>{use();button.remove();};actions.append(button);
-        const full=document.createElement('button');full.type='button';full.className='ghost';full.textContent='下载这次完整转写';
-        full.onclick=()=>downloadText(data.name.replace(/\.[^.]+$/,'')+'_转写.txt',transcript.text,'text/plain;charset=utf-8');actions.append(full);
+        const full=document.createElement('button');full.type='button';full.className='ghost';full.textContent='打开完整转写文件夹';
+        full.onclick=()=>openTranscriptFolder().catch(error=>toast(error.message||'打开文件夹失败','error'));actions.append(full);
       }
       if(data.feedbackId)show(note.textContent+' · 查看下方学习反馈成品');
       // Repetition is presented as an optional, reversible edit; the source transcript remains intact.
@@ -479,8 +540,8 @@ function productionBindSpeech(root,material,consent,update){
           material.dispatchEvent(new Event('input',{bubbles:true}));
           show(count?'已折叠 '+count+' 处疑似重复，请回听核对；原始转写可下载。':'当前文字中没有可折叠的连续重复。');
         };
-        const original=document.createElement('button');original.type='button';original.className='ghost';original.textContent='下载原始转写';
-        original.onclick=()=>downloadText(data.name.replace(/\.[^.]+$/,'')+'_原始转写.txt',transcript.text,'text/plain;charset=utf-8');
+        const original=document.createElement('button');original.type='button';original.className='ghost';original.textContent='打开原始转写文件夹';
+        original.onclick=()=>openTranscriptFolder().catch(error=>toast(error.message||'打开文件夹失败','error'));
         actions.append(clean,original);
         show(note.textContent+' · 检测到疑似重复，请核对');
       }
@@ -488,8 +549,12 @@ function productionBindSpeech(root,material,consent,update){
         const url=productionApi+'/recordings/'+data.id+'/file';
         const preview=document.createElement('button');preview.type='button';preview.className='ghost';preview.textContent='预览原片';
         preview.onclick=()=>{const panel=v2Dialog('原片预览','<video class="production-player" controls playsinline preload="metadata"></video>');panel.querySelector('video').src=url;};
-        const link=document.createElement('a');link.className='production-link';link.href=url+'?download=1';link.textContent='下载原片';
-        actions.append(preview,link);
+        const sourceFolder=document.createElement('button');sourceFolder.type='button';sourceFolder.className='ghost';sourceFolder.textContent='打开原片所在文件夹';
+        sourceFolder.onclick=async()=>{
+          try{await productionRequest('/recordings/'+data.id+'/open-folder',{});toast('已在 Finder 中打开原片所在文件夹');}
+          catch(error){toast(error.message||'打开文件夹失败','error');}
+        };
+        actions.append(preview,sourceFolder);
       }
     }catch(error){
       if(!current())return;
@@ -594,10 +659,7 @@ function productionBindSpeech(root,material,consent,update){
     }finally{mic.disabled=false;}
   };
   v2Action('[data-speech-copy]',async el=>{await navigator.clipboard.writeText(material.value);el.textContent='已复制';},root);
-  v2Action('[data-speech-download]',()=>{
-    const full=transcript?.text.length>60_000&&material.value===transcript.text.slice(0,60_000);
-    downloadText((transcript?.name.replace(/\.[^.]+$/,'')||'课堂材料')+'_转写.txt',full?transcript.text:material.value,'text/plain;charset=utf-8');
-  },root);
+  v2Action('[data-speech-download]',openTranscriptFolder,root);
   v2Action('[data-speech-timing]',()=>v2Dialog('识别文字与时间码','<ol class="production-transcript">'+transcript.cues.map(c=>
     '<li><time>'+productionSeccode(c.start)+'</time> '+escapeHtml(c.text)+'</li>').join('')+'</ol>'),root);
 }
@@ -645,42 +707,43 @@ function productionRenderMoments(root,data){
   const hasBundle=bundle&&last?.id&&last.docxPath&&last.pngPath&&last.txtPath;
   const downloads=hasBundle?[
     ['report','学习反馈报告（Word）',last.docxPath],['review','课堂复习图（PNG）',last.pngPath],
-    ['copy','朋友圈文案（TXT）',last.txtPath],['parent','家长反馈稿（TXT）',last.parentPath],
-    ['group','年级群稿（TXT）',last.groupPath],['quiz','课后自测题单（TXT）',last.practicePath],['poster','朋友圈配图（PNG）',last.promoPath]
+    ['copy','朋友圈文案（TXT）',last.txtPath],['moments','朋友圈配图（PNG）',last.momentsImagePath],['parent','家长反馈稿（TXT）',last.parentPath],
+    ['group','年级群稿（TXT）',last.groupPath],['quiz','课后自测题单（TXT）',last.practicePath],['poster',data.classroom?'家长反馈图（PNG）':'朋友圈配图（PNG）',last.promoPath]
   ].filter(([, ,path])=>path):[];
   const labels=bundle
     ?{generating:'正在按本课内容整理课堂资料',saving:'正在保存本课资料包',saved:'本课资料包已保存',preview:'预览已更新，待保存',failed:'课堂资料生成失败'}
     :data.reviewOnly
     ?{generating:'正在整理知识点与例题',saving:'正在保存课堂复习图',saved:'课堂复习图已保存',preview:'复习图已更新，待保存',failed:'复习图需要补充或重试'}
     :{generating:'正在生成课堂要点和配图',saving:'正在保存文案和图片',saved:'已保存',preview:'配图已更新，待保存',failed:'需要处理后重试'};
-  const reviewImage=data.preview?productionImageCard('知识点与做题步骤',productionApi+route+'/preview?v='+data.preview,!bundle):'';
+  const reviewImage=data.preview?productionImageCard(data.classroom?'复习图':'知识点与做题步骤',productionApi+route+'/preview?v='+data.preview,last?.id||''):'';
   result.innerHTML='<div class="production-status"><strong>'+escapeHtml(data.analysisStage||labels[data.status]||data.status)+'</strong>'+
     (last?'<span>'+escapeHtml([last.dateSource,last.date,'共保存 '+data.versions.length+' 版'].filter(Boolean).join(' · '))+'</span>':'')+'</div>'+
-    (hasBundle?'<div class="actions" aria-label="下载课次成品">'+downloads.map(([file,label])=>'<a class="production-link" data-feedback-download="'+file+'" href="'+productionApi+route+'/download/'+file+'?version='+encodeURIComponent(last.id)+'">'+label+'</a>').join('')+'</div>':'')+
-    (data.factSource?'<p class="hint">'+escapeHtml([data.factSource,data.factModel,data.analysis?.tokens!=null?'本次 '+data.analysis.tokens+' tokens':''].filter(Boolean).join(' · '))+'</p>':'')+
+    (hasBundle?'<div class="actions" aria-label="课堂成品所在文件夹">'+downloads.map(([file,label])=>'<button type="button" class="ghost" data-production-open-file="'+file+'" data-version="'+escapeAttr(last.id)+'">'+label+' · 打开位置</button>').join('')+'</div>':'')+
+    (data.factSource?'<p class="hint">'+escapeHtml([data.factSource,data.factModel,data.promptVersion||data.analysis?.promptVersion,data.analysis?.tokens!=null?'本次 '+data.analysis.tokens+' tokens':''].filter(Boolean).join(' · '))+'</p>':'')+
     (data.reviewSuggested?'<p class="hint">'+(data.reviewOnly?'转写自动整理。使用前请核对题意、公式与单位。':'请先核对题意、公式与单位，再保存这组图文。')+'</p>':'')+
     (data.reviewRanges?.length?'<p class="hint">录音依据 '+data.reviewRanges.map(r=>productionSeccode(r.start).slice(0,8)+'–'+productionSeccode(r.end).slice(0,8)).join('、')+'</p>':'')+
     (data.aiIssue&&!data.error?'<p class="hint">'+escapeHtml(data.aiIssue)+'</p>':'')+
-    (data.error?'<p class="inline-error">'+escapeHtml(data.error)+'</p>':'')+
+    (data.error?'<p class="inline-error">'+escapeHtml((data.failureStage?data.failureStage+'：':'')+data.error)+'</p>':'')+
     (data.errorCode==='deepseek_not_configured'?'<a class="production-link" href="/?view=ai&amp;reanalyze='+encodeURIComponent(data.id)+'">配置 DeepSeek API</a>':'')+
     (data.reviewOnly&&!data.body&&reviewImage?'<div class="production-preview">'+reviewImage+'</div>':'')+
     (data.body?'<div class="production-preview"><div class="production-images">'+
       (reviewImage?reviewImage+
-       (data.hasPromo?productionImageCard('朋友圈配图',productionApi+route+'/promo?v='+data.preview):''):'<p class="hint">图片生成后显示在这里</p>')+
-      '</div><div class="production-copy"><label>朋友圈文案'+(bundle?'（草稿）':'')+'<textarea aria-label="朋友圈文案" rows="8" data-production-copytext '+(busy||bundle?'readonly':'')+'>'+escapeHtml(data.body)+'</textarea></label><div class="actions"><button type="button" class="secondary" data-production-copy>复制文案</button><button type="button" class="secondary" data-production-facts '+(busy?'disabled':'')+'>编辑知识点与方法</button></div></div></div>':'')+
+       (data.hasPromo?productionImageCard(data.classroom?'家长反馈图':'朋友圈配图',productionApi+route+'/promo?v='+data.preview,last?.id||''):'')+
+       (data.hasMomentsImage?productionImageCard('朋友圈配图',productionApi+route+'/moments-image?v='+data.preview,last?.id||''):''):'<p class="hint">图片生成后显示在这里</p>')+
+      '</div><div class="production-copy"><label>朋友圈文案'+(bundle?'（可编辑）':'')+'<textarea aria-label="朋友圈文案" rows="8" data-production-copytext '+(busy||(bundle&&!data.classroom)?'readonly':'')+'>'+escapeHtml(data.body)+'</textarea></label><div class="actions"><button type="button" class="secondary" data-production-copy>复制文案</button><button type="button" class="secondary" data-production-facts '+(busy?'disabled':'')+'>编辑知识点与方法</button></div></div></div>':'')+
     '<div class="actions">'+(!busy&&data.reviewOnly&&!data.body&&data.facts?'<button type="button" class="secondary" data-production-facts>编辑知识点与方法</button>':'')+
-    (!busy&&data.facts&&(!data.reviewOnly||data.status==='preview')?'<button type="button" class="primary" data-production-save>'+(bundle?'保存本课资料包':data.reviewOnly?'保存课堂复习图':data.reviewSuggested?'核对后保存图文':'保存文案和图片')+'</button><button type="button" class="secondary" data-production-image>重新生成图片</button>':'')+
+    (!busy&&data.facts&&(!data.reviewOnly||data.status==='preview'||data.classroom)?'<button type="button" class="primary" data-production-save>'+(bundle?'保存新版本':data.reviewOnly?'保存课堂复习图':data.reviewSuggested?'核对后保存图文':'保存文案和图片')+'</button><button type="button" class="secondary" data-production-image>重新生成图片</button>':'')+
     (!busy&&last&&data.factSource?.startsWith('AI 暂不可用')?'<button type="button" class="secondary" data-production-retry-ai>用 AI 重新生成</button>':'')+
     (!busy&&data.reviewOnly&&data.recordingId&&data.status!=='failed'?'<button type="button" class="secondary" data-production-rebuild>用 DeepSeek 重新分析</button>':'')+
     (data.status==='failed'?'<button type="button" class="secondary" data-production-again>重试</button>'+
       (data.reviewOnly&&!data.versions.length?'<button type="button" class="secondary" data-production-metadata>修正课次或按新规则重新整理</button>':'')+
       (!data.facts?'<button type="button" class="secondary" data-production-facts>填写课堂要点</button>':''):'')+
     (last?'<button type="button" class="secondary" data-production-folder>打开所在文件夹</button>':'')+'</div>'+
-    (last?'<details class="production-path" '+(data.status==='saved'&&!hasBundle?'open':'')+'><summary>已保存文件与历史版本</summary>'+data.versions.slice().reverse().map(v=>'<div>'+[v.docxPath,v.pngPath,v.txtPath,v.parentPath,v.groupPath,v.practicePath,v.promoPath].filter(Boolean).map(path=>'<p>'+escapeHtml(path)+'</p>').join('')+'</div>').join('')+'</details>':'');
+    (last?'<details class="production-path" '+(data.status==='saved'&&!hasBundle?'open':'')+'><summary>已保存文件与历史版本</summary>'+data.versions.slice().reverse().map(v=>'<div><p>'+[v.docxPath,v.pngPath,v.txtPath,v.momentsImagePath,v.parentPath,v.groupPath,v.practicePath,v.promoPath].filter(Boolean).map(path=>escapeHtml(path)).join('<br>')+'</p><button type="button" class="ghost" data-production-open-version="'+escapeAttr(v.id)+'">打开这一版所在文件夹</button></div>').join('')+'</details>':'');
   const textarea=result.querySelector('[data-production-copytext]');
   const send=async(action,fields={})=>{
     try{
-      await productionRequest(route+'/'+action,{body:bundle?undefined:textarea?.value,requestKey:crypto.randomUUID(),baseUpdated:data.updated,...fields});
+      await productionRequest(route+'/'+action,{body:(bundle&&!data.classroom)?undefined:textarea?.value,requestKey:crypto.randomUUID(),baseUpdated:data.updated,...fields});
       result.querySelector('[data-production-edit-error]')?.remove();
       productionPoll(root,data.id);
     }catch(error){
@@ -701,7 +764,14 @@ function productionRenderMoments(root,data){
   v2Action('[data-production-again]',()=>send('retry'),result);
   v2Action('[data-production-retry-ai]',()=>send('retry-ai',{body:null}),result);
   v2Action('[data-production-rebuild]',()=>send('rebuild'),result);
-  v2Action('[data-production-folder]',async()=>{await productionRequest(route+'/open-folder',{});toast('已打开成品所在文件夹');},result);
+  const openFolder=async versionId=>{
+    await productionRequest(route+'/open-folder',{versionId:versionId||last?.id||''});
+    toast('已在 Finder 中打开成品所在文件夹');
+  };
+  v2Action('[data-production-open-file]',el=>openFolder(el.dataset.version),result);
+  v2Action('[data-production-open-version]',el=>openFolder(el.dataset.productionOpenVersion),result);
+  v2Action('[data-production-image-folder]',el=>openFolder(el.dataset.version),result);
+  v2Action('[data-production-folder]',()=>openFolder(last?.id),result);
   v2Action('[data-production-facts]',()=>productionEditFacts(root,data,send),result);
   v2Action('[data-production-metadata]',()=>{
     const meta=data.meta||{};
@@ -720,9 +790,9 @@ function productionRenderMoments(root,data){
   },result);
 }
 
-function productionImageCard(label,url,allowDownload=true){
+function productionImageCard(label,url,versionId=''){
   return '<figure class="production-image"><figcaption>'+label+'</figcaption><a href="'+url+'" target="_blank" rel="noopener" aria-label="查看'+label+'"><img alt="'+label+'" loading="lazy" src="'+url+'"></a>'+
-    (allowDownload?'<a class="production-link" href="'+url+'" download="'+label+'.png">下载'+label+'</a>':'')+'</figure>';
+    (versionId?'<button type="button" class="ghost" data-production-image-folder data-version="'+escapeAttr(versionId)+'">打开图片所在文件夹</button>':'')+'</figure>';
 }
 
 function productionEditFacts(root,data,send){
@@ -730,7 +800,7 @@ function productionEditFacts(root,data,send){
   const values={topic:data.meta.topic,knowledge:[],methods:[],steps:[],...data.facts};
   const dlg=v2Dialog('编辑知识点与做题方法',Object.entries(labels).map(([k,label])=>
     '<label>'+label+'<textarea data-fact="'+k+'" rows="'+(Array.isArray(values[k])?3:2)+'">'+escapeHtml(Array.isArray(values[k])?values[k].join('\n'):values[k] || '')+'</textarea></label>'
-  ).join('')+'<button type="button" class="primary" data-facts-apply>'+(data.reviewOnly&&!data.bundle?'更新复习图预览':'更新文案和配图预览')+'</button>');
+  ).join('')+'<button type="button" class="primary" data-facts-apply>'+(data.classroom?'更新反馈图和复习图预览':data.reviewOnly&&!data.bundle?'更新复习图预览':'更新文案和配图预览')+'</button>');
   v2Action('[data-facts-apply]',async()=>{
     const facts=Object.fromEntries(Array.from(dlg.querySelectorAll('[data-fact]'),el=>{
       const k=el.dataset.fact,value=el.value.trim();return [k,['knowledge','topicTypes','methods','steps','mistakes','reviewQuestions','answerKey','pendingReview'].includes(k)?value.split(/\n+/).map(x=>x.trim()).filter(Boolean):value];

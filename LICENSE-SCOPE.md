@@ -1,5 +1,9 @@
-# License scope
+# 许可证范围
 
-The MIT License in this repository applies to the original software source code authored for this project.
+MIT 许可证适用于本仓库中由项目作者创作并明确纳入当前公开源码范围的软件代码与原创通用界面素材。
 
-Photographs, screenshots, third-party materials, project evidence, brand marks, datasets and other assets do not receive a new license here. Their existing rights and licenses continue to apply. Do not reuse those materials under the MIT License unless their rights holder allows it.
+下列内容不随 MIT 许可发布：真实学生、家长、课程、成绩、录音录像及业务数据库；原始试卷、试题 OCR/索引、题库和校本资料；本机验收报告、项目交接记录、缓存、密钥、账号凭据；其他第三方内容或其输出。仓库不包含这些资料。
+
+仓库内的第三方前端依赖和 Python/Node 依赖各自按其上游许可证使用。随附的 pdf-lib、JSZip 与 PDF.js 许可见 vendor/THIRD-PARTY.md 和 vendor/licenses/。不要将第三方软件、内容、品牌或字体重新许可为 MIT。
+
+应用运行时生成的用户文件、数据库和媒体不属于本仓库发行物。公开部署不在当前项目范围内；使用者须自行核对部署、模型服务和数据处理所需的授权与义务。

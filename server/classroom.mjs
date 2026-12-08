@@ -6,6 +6,18 @@ import {normalizeMeta,text,today} from './production-feedback.mjs';
 export const leadStages=['咨询','已约试听','已到课','已报名','已结束'];
 const timestamp=()=>new Date().toISOString();
 const productionBase='/api/teaching-production';
+const recordingArchiveDate=record=>{
+  const name=String(record.name||'');
+  const chinese=name.match(/(20\d{2})年(\d{1,2})月(\d{1,2})日/);
+  const iso=name.match(/(?:^|\D)(20\d{2})[-_.](\d{1,2})[-_.](\d{1,2})(?:\D|$)/);
+  const match=chinese||iso;
+  if(match){
+    const value=`${match[1]}-${match[2].padStart(2,'0')}-${match[3].padStart(2,'0')}`;
+    const date=new Date(value+'T00:00:00.000Z');
+    if(!Number.isNaN(date.valueOf())&&date.toISOString().slice(0,10)===value)return value;
+  }
+  return record.meta?.date||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(record.created||Date.now()));
+};
 
 function requireDate(value,label,optional=false){
   if(optional&&!value)return '';
@@ -41,10 +53,10 @@ export class Classroom {
   lessonFiles(record){
     const version=record.versions.at(-1);
     if(!version)return null;
-    const links={report:'docxPath',review:'pngPath',parent:'parentPath',copy:'txtPath',poster:'promoPath'};
+    const links={report:'docxPath',review:'pngPath',parent:'parentPath',copy:'txtPath',moments:'momentsImagePath',cover:'coverImagePath',titles:'titlesPath',poster:'promoPath'};
     const files=Object.fromEntries(Object.entries(links).filter(([,key])=>version[key]).map(([type])=>
       [type,productionBase+'/moments/'+record.id+'/download/'+type+'?version='+encodeURIComponent(version.id)]));
-    return {id:version.id,files,folder:version.dir};
+    return {id:version.id,at:version.at||'',key:version.txtPath||version.pngPath||version.parentPath||version.id,files,folder:version.dir};
   }
 
   priorChecks(lesson){
@@ -69,15 +81,56 @@ export class Classroom {
     const recordings=this.production.all('recording',-1)
       .filter(r=>r.meta.sessionId===sessionId&&(r.sourceHash||r.status==='uploading'))
       .map(r=>this.production.present(r));
+    const seenDelivery=new Set();
     const deliveries=this.production.all('moments',-1).filter(r=>r.meta.sessionId===sessionId)
-      .map(r=>({id:r.id,recordingId:r.recordingId,topic:r.meta.topic,status:r.status,error:r.error,updated:r.updated,
-        factSource:r.factSource,factModel:r.factModel,analysisStage:r.analysisStage,
+      .map(r=>({id:r.id,recordingId:r.recordingId,topic:r.meta.topic,status:r.status,error:r.error,failureStage:r.failureStage||'',updated:r.updated,
+        factSource:r.factSource,factModel:r.factModel,promptVersion:r.promptVersion||r.analysis?.promptVersion||'',analysisStage:r.analysisStage,
         reviewSuggested:r.reviewSuggested,hasPreview:!!r.preview,errorCode:r.errorCode,
-        canReassign:r.status==='failed'&&!r.facts&&!r.versions.length,version:this.lessonFiles(r)}));
+        canReassign:r.status==='failed'&&!r.facts&&!r.versions.length,version:this.lessonFiles(r)}))
+      .filter(item=>{
+        const key=item.version?.folder||item.version?.key||item.id;
+        if(seenDelivery.has(key))return false;
+        seenDelivery.add(key);return true;
+      });
     return {meta,prep:session.lesson.classroomPrep||{},recordings,deliveries,revision:workflow.revision,
       familyDelivery:workflow.familyDelivery,publications:workflow.publications,leads:workflow.leads,priorChecks:this.priorChecks(session.lesson),
       studentFollowups:(session.followups||[]).filter(row=>!row.completedAt).length,
       corrections:(session.corrections||[]).filter(row=>row.status!=='passed').length};
+  }
+
+  inbox(){
+    const raw=this.production.all('recording',-1)
+      .filter(row=>row.classroom&&row.purpose==='transcript');
+    const ids=new Set(raw.map(row=>row.id));
+    const deliveries=this.production.all('moments',-1)
+      .filter(row=>ids.has(row.recordingId))
+      .map(row=>({id:row.id,recordingId:row.recordingId,topic:row.meta?.topic||row.facts?.topic||'',status:row.status,
+        error:row.error,failureStage:row.failureStage||'',updated:row.updated,factSource:row.factSource,factModel:row.factModel,
+        promptVersion:row.promptVersion||row.analysis?.promptVersion||'',analysisStage:row.analysisStage,
+        reviewSuggested:row.reviewSuggested,hasPreview:!!row.preview,errorCode:row.errorCode,sharedFrom:row.sharedFrom||'',
+        canReassign:row.status==='failed'&&!row.facts&&!row.versions.length,version:this.lessonFiles(row)}));
+    const byRecording=new Map(deliveries.map(row=>[row.recordingId,row]));
+    const groups=new Map();
+    for(const row of raw){
+      const date=recordingArchiveDate(row),key=(row.sourceHash||row.id)+'|'+date;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push({row,date});
+    }
+    const recordings=[];
+    for(const group of groups.values()){
+      group.sort((a,b)=>{
+        const sa=byRecording.get(a.row.id)?.status==='saved'?0:1;
+        const sb=byRecording.get(b.row.id)?.status==='saved'?0:1;
+        if(sa!==sb)return sa-sb;
+        return String(b.row.created||'').localeCompare(String(a.row.created||''));
+      });
+      const {row,date}=group[0];
+      recordings.push({...this.production.present(row),archiveDate:date,
+        archiveLabel:this.production.classroomFolderLabel(row),duplicateCount:group.length});
+    }
+    recordings.sort((a,b)=>String(b.archiveDate).localeCompare(String(a.archiveDate))||
+      String(b.created||'').localeCompare(String(a.created||'')));
+    return {inbox:true,recordings,deliveries};
   }
 
   outreach(){
@@ -93,7 +146,7 @@ export class Classroom {
     if(input.sourceType==='poster'){
       const delivery=this.production.get(input.sourceId,'moments');
       const version=delivery.versions.find(row=>row.id===input.sourceVersion);
-      if(delivery.meta.sessionId!==sessionId||!version?.promoPath)throw new AppError('请选择本课已保存的宣发图',422);
+      if(delivery.meta.sessionId!==sessionId||(!version?.momentsImagePath&&!version?.promoPath))throw new AppError('请选择本课已保存的宣发图',422);
       return {sourceType:'poster',sourceId:delivery.id,sourceVersion:version.id,title:delivery.meta.topic+' · 课后图文'};
     }
     if(input.sourceType==='clip'){
@@ -147,7 +200,7 @@ export class Classroom {
     if(url.pathname!=='/api/classroom')return false;
     if(req.method==='GET'){
       const sessionId=url.searchParams.get('session');
-      sendJson(res,200,sessionId?this.details(sessionId):{rows:this.outreach(),stages:leadStages,today:today()});
+      sendJson(res,200,url.searchParams.get('inbox')==='1'?this.inbox():sessionId?this.details(sessionId):{rows:this.outreach(),stages:leadStages,today:today()});
       return true;
     }
     if(req.method==='POST'){

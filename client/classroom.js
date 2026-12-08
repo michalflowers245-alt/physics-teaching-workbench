@@ -1,24 +1,26 @@
 const classroomOriginal={initializeWorkbench,activeView,bindView};
 const classroomLeadStages=['咨询','已约试听','已到课','已报名','已结束'];
 const classroomApi='/api/classroom';
-const classroomFileLabels={review:'课堂复习图',parent:'家长反馈',report:'学习报告'};
+const classroomFileLabels={copy:'朋友圈文案',moments:'朋友圈配图',parent:'家长反馈',poster:'家长反馈图',review:'课堂复习图',report:'历史学习报告'};
 
 function initializeWorkbench(){
   if(!wbPages.some(page=>page[0]==='classroom')){
-    wbPages.unshift(['classroom','本节课','课堂录音、朋友圈图文和复习资料','file']);
-    wbPages.push(['outreach','发布与咨询记录','查看发布记录和咨询进展','msg']);
+    wbPages.unshift(['classroom','本节课','课堂录音、课后反馈图和复习资料','file']);
   }
+  if(!wbPages.some(page=>page[0]==='promo'))wbPages.push(['promo','宣发','本课已完成内容与优秀学生文案模板','msg']);
   classroomOriginal.initializeWorkbench();
 }
 
 function activeView(){
   if(state.active==='classroom')return classroomView();
+  if(state.active==='promo')return classroomPromoView();
   if(state.active==='outreach')return '<div data-outreach-root><p role="status">正在读取宣发和咨询记录…</p></div>';
   return classroomOriginal.activeView();
 }
 
 function bindView(){
   if(state.active==='classroom'){classroomBind();return;}
+  if(state.active==='promo'){classroomBindPromo();return;}
   if(state.active==='outreach'){classroomBindOutreach();return;}
   classroomOriginal.bindView();
 }
@@ -30,58 +32,31 @@ function classroomLessonLabel(session){
 }
 
 function classroomView(){
-  const lesson=state.lesson,prep=lesson.classroomPrep||{};
-  const options=Object.values(state.sessions).sort((a,b)=>(b.lesson.date||'').localeCompare(a.lesson.date||''))
-    .map(s=>'<option value="'+escapeAttr(s.id)+'" '+(s.id===state.sessionId?'selected':'')+'>'+escapeHtml(classroomLessonLabel(s))+'</option>').join('');
-  return '<div data-classroom-root>'+
-    '<div class="section classroom-context"><label>当前课次<select data-classroom-select>'+options+'</select></label><button type="button" class="ghost" data-classroom-new>新增课次</button></div>'+
-    v2Card('宣发素材','<div id="classroom-delivery" tabindex="-1" aria-label="宣发素材"></div><label class="production-drop" data-classroom-drop><strong>选择或拖入课堂录音、录课</strong><span>生成朋友圈文案、配图和复习图。上传视频还可按题型剪辑。</span>'+
-      '<input type="file" data-classroom-file aria-label="上传本课录课或录音" accept=".mp4,.mov,.m4a,.wav,.mp3,.webm,.ogg"></label>'+
-      '<p class="hint" data-classroom-upload-status role="status"></p><div data-classroom-results aria-live="polite"></div>')+
-    v2Card('备课','<div id="classroom-prepare" tabindex="-1" aria-label="备课"></div><form data-classroom-prep><div class="classroom-fields">'+
-      '<label>上课日期<input name="date" type="date" required value="'+escapeAttr(lesson.date||'')+'"></label>'+
-      '<label>本课主题<input name="topic" maxlength="64" required value="'+escapeAttr(lesson.topic||'')+'"></label>'+
-      '<label>今天讲什么<textarea name="objectives" rows="3" maxlength="1000">'+escapeHtml(prep.objectives||'')+'</textarea></label>'+
-      '<label>代表题与讲法<textarea name="example" rows="3" maxlength="1000">'+escapeHtml(prep.example||'')+'</textarea></label>'+
-      '<label>课后练习与下次复查<textarea name="practice" rows="2" maxlength="1000">'+escapeHtml(prep.practice||'')+'</textarea></label></div>'+
-      '<div class="actions"><button type="submit" class="primary">保存备课</button></div></form>')+
-    '<div class="classroom-secondary">'+v2Card('测评与校对','<div class="actions"><button type="button" class="secondary" data-nav="overview">打开测评与校对</button></div>')+
-    v2Card('学生跟进','<p class="hint" data-classroom-followups>正在读取本课待办…</p><div class="actions"><button type="button" class="secondary" data-nav="feedback">一对一家长反馈</button>'+
-      '<button type="button" class="ghost" data-teaching-go="wrongbook">核对错题和订正</button></div><div data-classroom-prior></div>')+'</div>'+
+    return '<div data-classroom-root>'+
+    v2Card('上传课堂录音','<div id="classroom-upload" tabindex="-1" aria-label="上传课堂录音"></div><p class="hint">不用选课次或填写日期、年级、主题。日期从录音文件名读取；文件名没有日期时按上传当天归档，主题由转写内容自动整理。</p><label class="production-drop" data-classroom-drop><strong>选择或拖入课堂录音</strong><span>上传后自动整理本课要点，并生成「朋友圈文案、朋友圈配图、家长反馈、家长反馈图、课堂复习图」。</span>'+
+      '<input type="file" data-classroom-file aria-label="上传本节课录音" accept=".m4a,.wav,.mp3,.webm,.ogg"></label>'+
+      '<p class="hint" data-classroom-upload-status role="status"></p>')+
+    v2Card('录音与课后成品','<div id="classroom-delivery" tabindex="-1" aria-label="录音与课后成品"></div><div data-classroom-results aria-live="polite"></div>')+
     '</div>';
 }
 
-function classroomNewLesson(){
+function classroomPromoView(){
   const lesson=state.lesson;
-  const gradeOptions=state.grades.filter(g=>!g.inactive).map(g=>'<option value="'+escapeAttr(g.id)+'" '+(g.id===lesson.gradeId?'selected':'')+'>'+escapeHtml(g.name)+'</option>').join('');
-  const termOptions=TERMS.map(term=>'<option '+(term===lesson.term?'selected':'')+'>'+escapeHtml(term)+'</option>').join('');
-  const dialog=v2Dialog('新增课次','<form data-classroom-create class="classroom-fields"><label>班级<select name="gradeId">'+gradeOptions+'</select></label>'+
-    '<label>年份<input type="number" name="year" min="2000" max="2100" required value="'+escapeAttr(lesson.year)+'"></label>'+
-    '<label>学期<select name="term">'+termOptions+'</select></label>'+
-    '<label>第几讲<input type="number" name="lessonNo" min="1" max="999" required></label>'+
-    '<div class="actions"><button class="primary" type="submit">打开课次</button></div></form>');
-  v2On('[data-classroom-create]','submit',async(event,form)=>{
-    event.preventDefault();
-    const fields=Object.fromEntries(new FormData(form));
-    const target={...lesson,...fields,date:'',topic:'',title:'',classroomPrep:{},
-      totalLessons:Math.max(Number(lesson.totalLessons)||16,Number(fields.lessonNo))};
-    dialog.close();
-    v2Select(target,'classroom');
-    await v2Flush();
-  },dialog);
-}
-
-function classroomUploadable(session){
-  return !!session.lesson.date&&!!session.lesson.topic;
+  let draft='🎉【学生称呼】在【具体题型或学习任务】上的表现值得记录：本次从【有依据的起点】做到【可核实的成果】。这背后是持续练习和认真订正。接下来继续巩固【下一步目标】。';
+  try{draft=localStorage.getItem('classroom-excellent-promo-template-v1')||draft;}catch{}
+  return '<div data-classroom-promo-root><section class="section classroom-context"><div><strong>当前课次</strong><p>'+escapeHtml(classroomLessonLabel({lesson}))+'</p></div></section>'+
+    v2Card('本课已完成内容','<div data-classroom-promo-results aria-live="polite"><p role="status">正在读取本课成品…</p></div>')+
+    v2Card('优秀学生宣传模板','<p class="hint">仅填写能核实的学习事实；公开姓名、成绩或照片前先确认授权。</p><label>可编辑文案<textarea data-excellent-template rows="6" maxlength="1200">'+escapeHtml(draft)+'</textarea></label>'+
+      '<div class="actions"><button type="button" class="primary" data-copy-excellent-template>复制模板</button><span class="hint" data-template-saved role="status">已保存在本机浏览器</span></div>')+
+    '</div>';
 }
 
 function classroomBind(){
   const root=document.querySelector('[data-classroom-root]');
-  const sessionId=state.sessionId,session=state.sessions[sessionId];
   const note=root.querySelector('[data-classroom-upload-status]');
   const fileInput=root.querySelector('[data-classroom-file]');
   const results=root.querySelector('[data-classroom-results]');
-  const current=()=>root.isConnected&&state.active==='classroom'&&state.sessionId===sessionId;
+  const current=()=>root.isConnected&&state.active==='classroom';
   let data,refreshTimer,loading=false,signature='';
   const show=(message,error=false)=>{if(current()){note.textContent=message;note.classList.toggle('inline-error',error);}};
   const refresh=async()=>{
@@ -89,28 +64,13 @@ function classroomBind(){
     loading=true;
     clearTimeout(refreshTimer);
     try{
-      const next=await Api.request(classroomApi+'?session='+encodeURIComponent(sessionId));
+      const next=await Api.request(classroomApi+'?inbox=1');
       if(!current())return;
       const changed=JSON.stringify(next)!==signature;
       data=next;
       if(changed){
         signature=JSON.stringify(next);
         classroomRenderDeliveries(results,data,refresh);
-        const prior=root.querySelector('[data-classroom-prior]');
-        prior.innerHTML=data.priorChecks.length?'<details><summary>前序课次待复查 · '+data.priorChecks.length+' 项</summary>'+
-          data.priorChecks.map((check,index)=>'<button type="button" class="v2-todo ghost" data-classroom-check="'+index+'"><span>'+
-            escapeHtml(check.name+' · '+check.detail)+'</span><small>'+escapeHtml(check.label)+' →</small></button>').join('')+'</details>':'';
-        v2Action('[data-classroom-check]',el=>{
-          const item=data.priorChecks[Number(el.dataset.classroomCheck)];
-          const previous=item&&state.sessions[item.sessionId];
-          if(previous){
-            if(item.view==='wrongbook')wbUI().wrongbookTab='corrections';
-            v2Select(previous.lesson,item.view);
-          }
-        },prior);
-        root.querySelector('[data-classroom-followups]').textContent='本课待跟进 '+data.studentFollowups+' 项 · 待订正或复核 '+data.corrections+' 项';
-        const topic=root.querySelector('[name="topic"]');
-        if(!topic.value&&!session.lesson.topic)topic.placeholder=data.meta.topic?'授课计划建议 '+data.meta.topic:'填写课堂主题';
       }
       if([...data.recordings,...data.deliveries].some(row=>['generating','saving','queued','running','uploading'].includes(row.status))){
         refreshTimer=setTimeout(refresh,1800);
@@ -119,44 +79,14 @@ function classroomBind(){
       if(current()){show(error.message,true);refreshTimer=setTimeout(refresh,4500);}
     }finally{loading=false;}
   };
-  v2On('[data-classroom-select]','change',(_,el)=>{
-    const next=state.sessions[el.value];
-    if(next)v2Select(next.lesson,'classroom');
-  },root);
-  v2Action('[data-classroom-new]',classroomNewLesson,root);
-  v2On('[data-classroom-prep]','submit',async(event,form)=>{
-    event.preventDefault();
-    const fields=Object.fromEntries(new FormData(form));
-    const topic=fields.topic.trim();
-    if(!topic)throw new Error('请填写本课主题');
-    const submit=form.querySelector('[type="submit"]');
-    if(submit.disabled)return;
-    submit.disabled=true;
-    try{
-      Object.assign(state.lesson,{date:fields.date,topic,title:topic,
-        classroomPrep:{objectives:fields.objectives.trim(),example:fields.example.trim(),practice:fields.practice.trim()}});
-      saveState();await v2Flush();
-      if(current()){
-        const title=document.querySelector('[data-editorial-title]');
-        if(title)title.textContent=topic;
-        const label=document.querySelector('.editorial-lesson');
-        if(label)label.innerHTML=wbLessonMeta(state.lesson,!/^\d+$/.test(String(state.lesson.lessonNo||'')));
-        const selected=root.querySelector('[data-classroom-select]').selectedOptions[0];
-        if(selected)selected.textContent=classroomLessonLabel(session);
-        toast('备课已保存');await refresh();
-      }
-    }finally{submit.disabled=false;}
-  },root);
   const upload=async file=>{
     if(!file||fileInput.disabled)return;
-    if(!classroomUploadable(session)){show('先保存本课日期和主题，再上传素材。',true);fileInput.value='';return;}
     fileInput.disabled=true;
     try{
-      await v2Flush();
       show('正在上传到本机…');
-      const draft=await productionRequest('/recordings',{classroom:true,name:file.name,size:file.size,meta:{sessionId}});
+      const draft=await productionRequest('/recordings',{classroom:true,name:file.name,size:file.size});
       await productionUpload(draft.id,file,value=>show('正在上传到本机 '+value+'%'));
-      show('上传完成。可以继续备课或查看其他课次。');
+      show('上传完成。识别和整理会在后台继续；你可以离开此页，稍后回来查看。');
       await refresh();
       if(current())refreshTimer=setTimeout(refresh,900);
     }catch(error){show(error.message,true);}
@@ -171,51 +101,58 @@ function classroomBind(){
 }
 
 function classroomRenderDeliveries(root,data,refresh){
-  const recordings=data.recordings.map(record=>{
+  const recordings=data.recordings.filter(record=>record.purpose==='transcript').map(record=>{
     const feedback=data.deliveries.find(item=>item.recordingId===record.id);
     const phases={failed:'待补充或重试',generating:'正在整理课堂要点',saving:'正在保存成品',saved:'成品已保存',preview:'等候核对'};
-    const progress=record.status==='running'&&record.segmentProgress?' · '+record.segmentProgress.done+'/'+record.segmentProgress.total+' 段':'';
+    const segment=record.segmentProgress;
+    const progress=record.status==='running'&&segment
+      ?' · 已完成 '+segment.done+'/'+segment.total+' 段'+(record.stage==='提取讲解'&&segment.done<segment.total?'，正在识别第'+(segment.done+1)+'段':'')
+      :'';
     const version=feedback?.version;
     const failed=feedback?.status==='failed';
-    const moveAudio=failed&&feedback.canReassign&&record.purpose==='transcript'&&record.status==='done';
+    const stale=failed&&version;
+    const moveAudio=!data.inbox&&failed&&feedback.canReassign&&record.purpose==='transcript'&&record.status==='done';
     const retryFeedback=failed&&feedback.errorCode!=='lesson_mismatch';
-    const copy=version?.files.copy,poster=version?.files.poster;
-    const promotion=(copy||poster)?'<div class="actions classroom-promotion">'+
-      (copy?'<button type="button" class="primary" data-classroom-copy-moments="'+escapeAttr(copy)+'">复制朋友圈文案</button>':'')+
-      (poster?'<a class="production-link" href="'+escapeAttr(poster)+'">下载朋友圈配图</a>':'')+
-      (copy?'<a class="production-link" href="'+escapeAttr(copy)+'">下载文案</a>':'')+'</div>':'';
     const assets=version?Object.entries(classroomFileLabels).filter(([key])=>version.files[key]).map(([key,label])=>
-      '<a class="production-link" href="'+escapeAttr(version.files[key])+'">'+label+'</a>').join(''):'';
-    const sent=version&&data.familyDelivery?.version===version.id;
+      '<div class="classroom-output"><strong>'+escapeHtml(label)+'</strong><div class="actions">'+
+      (key==='copy'?'<button type="button" class="secondary" data-classroom-copy-moments="'+escapeAttr(version.files[key])+'">复制文案</button>':'')+
+      (key==='parent'?'<button type="button" class="secondary" data-classroom-copy="'+escapeAttr(version.files[key])+'">复制文案</button>':'')+
+      (['moments','poster','review'].includes(key)?'<a class="production-link" target="_blank" rel="noopener" href="'+escapeAttr(version.files[key])+'">查看图片</a>':'')+
+      '<button type="button" class="ghost" data-classroom-file-folder="'+escapeAttr(feedback.id)+'" data-version="'+escapeAttr(version.id)+'">打开所在文件夹</button></div></div>').join(''):'';
     const clips=(record.clips||[]).map(clip=>{
       if(!clip.version)return '<li>'+escapeHtml(clip.title)+' · '+escapeHtml(clip.reason||clip.error||'正在导出')+'</li>';
-      const download=productionApi+'/recordings/'+record.id+'/clips/'+clip.id+'/file?download=1';
-      return '<li><strong>'+escapeHtml(clip.title)+'</strong> <a class="production-link" href="'+escapeAttr(download)+'">下载 MP4</a></li>';
+      return '<li><strong>'+escapeHtml(clip.title)+'</strong> <button type="button" class="ghost" data-classroom-clip-folder="'+escapeAttr(record.id)+'" data-clip-id="'+escapeAttr(clip.id)+'">打开 MP4 所在文件夹</button></li>';
     }).join('');
-    return '<article class="classroom-record"><div class="production-status"><strong>'+escapeHtml(record.name)+'</strong><span>'+
+    const topic=feedback?.factSource?feedback.topic:'';
+    const title=data.inbox?[record.archiveDate,topic||record.name].filter(Boolean).join(' · '):record.name;
+    const duplicateHint=record.duplicateCount>1?'<p class="hint">同一录音上传了 '+record.duplicateCount+' 次，已合并显示；成品共用同一目录。</p>':'';
+    const factLine=!failed&&feedback?.factSource?'<p class="hint">'+escapeHtml([feedback.factSource,feedback.factModel,feedback.promptVersion].filter(Boolean).join(' · '))+(feedback.reviewSuggested?' · 分享前请核对题意、公式和单位':'')+'</p>':'';
+    const assetsBlock=assets?(stale?'<details class="classroom-stale"><summary>查看上次成功版本'+(version.at?'（'+escapeHtml(v2Date(version.at))+'）':'')+' — 不是本次分析结果</summary><div class="classroom-downloads">'+assets+'</div></details>':'<div class="classroom-downloads">'+assets+'</div>'):'';
+    return '<article class="classroom-record"><div class="production-status"><strong>'+escapeHtml(title)+'</strong><span>'+
       escapeHtml(record.stage+progress+(feedback?' · '+(feedback.analysisStage||phases[feedback.status]||feedback.status):''))+'</span></div>'+
-      (record.error||feedback?.error?'<p class="inline-error">'+escapeHtml(record.error||feedback.error)+'</p>':'')+
-      (feedback?.factSource?'<p class="hint">'+escapeHtml([feedback.factSource,feedback.factModel].filter(Boolean).join(' · '))+(feedback.reviewSuggested?' · 分享前请核对题意、公式和单位':'')+'</p>':'')+
-      promotion+
-      (assets?'<div class="classroom-downloads">'+assets+'</div>':'')+
-      (version?'<div class="actions"><button type="button" class="ghost" data-classroom-folder="'+escapeAttr(feedback.id)+'">打开所在文件夹</button>'+
+      (record.error||feedback?.error?'<p class="inline-error">'+escapeHtml((feedback?.failureStage?feedback.failureStage+'：':'')+(record.error||feedback.error))+'</p>':'')+
+      duplicateHint+factLine+assetsBlock+
+      (version?'<div class="actions">'+
         (feedback.recordingId&&feedback.status==='saved'?'<button type="button" class="secondary" data-classroom-rebuild="'+escapeAttr(feedback.id)+'">用 DeepSeek 重新分析</button>':'')+
-        (version.files.parent?'<button type="button" class="secondary" data-classroom-copy="'+escapeAttr(version.files.parent)+'">复制家长稿</button>'+
-          (sent?'<span class="hint">已标记发给家长 · '+escapeHtml(v2Date(data.familyDelivery.sentAt))+'</span>':
-          '<button type="button" class="ghost" data-classroom-sent="'+escapeAttr(feedback.id)+'" data-version="'+escapeAttr(version.id)+'">标记已发给家长</button>'):'')+
         '</div>':'')+
       (failed?'<div class="actions">'+
         (moveAudio?'<button type="button" class="secondary" data-classroom-reassign="'+escapeAttr(record.id)+'">改放课次</button>':'')+
         (retryFeedback?'<button type="button" class="secondary" data-classroom-retry-feedback="'+escapeAttr(feedback.id)+'">重试生成</button>':'')+
         (feedback.errorCode==='deepseek_not_configured'?'<a class="production-link" href="/?view=ai&amp;reanalyze='+encodeURIComponent(feedback.id)+'">配置 DeepSeek API</a>':'')+
-        '<a class="production-link" href="/?view=speech&amp;feedback='+escapeAttr(feedback.id)+'">核对课堂要点</a></div>':
-        feedback?.reviewSuggested?'<a class="production-link" href="/?view=speech&amp;feedback='+escapeAttr(feedback.id)+'">核对课堂要点</a>':'')+
+        (stale?'<span class="hint">旧成品仅保留查看，请重试生成新的本次结果。</span>':'')+'</div>': '')+
       (record.status==='failed'?'<button type="button" class="secondary" data-classroom-retry="'+escapeAttr(record.id)+'">重试处理</button>':'')+
       (clips?'<details><summary>讲题视频 · '+record.clips.length+' 段</summary><ul class="classroom-clips">'+clips+'</ul></details>':'')+
       '</article>';
   }).join('');
-  root.innerHTML=recordings||v2Empty('本课还没有上传课堂素材');
-  v2Action('[data-classroom-folder]',el=>productionRequest('/moments/'+el.dataset.classroomFolder+'/open-folder',{}),root);
+  root.innerHTML=recordings||v2Empty('本课还没有课堂录音');
+  v2Action('[data-classroom-file-folder]',async el=>{
+    await productionRequest('/moments/'+el.dataset.classroomFileFolder+'/open-folder',{versionId:el.dataset.version});
+    toast('已在 Finder 中定位成品文件');
+  },root);
+  v2Action('[data-classroom-clip-folder]',async el=>{
+    await productionRequest('/recordings/'+el.dataset.classroomClipFolder+'/open-folder',{clipId:el.dataset.clipId});
+    toast('已在 Finder 中定位视频文件');
+  },root);
   v2Action('[data-classroom-copy]',async el=>{
     const file=await fetch(el.dataset.classroomCopy);
     if(!file.ok)throw new Error('未能读取家长稿');
@@ -242,6 +179,61 @@ function classroomRenderDeliveries(root,data,refresh){
   v2Action('[data-classroom-sent]',async el=>{
     await Api.request(classroomApi,{sessionId:data.meta.sessionId,revision:data.revision,action:'family',delivery:el.dataset.classroomSent,version:el.dataset.version});
     await refresh();
+  },root);
+}
+
+function classroomBindPromo(){
+  const root=document.querySelector('[data-classroom-promo-root]');
+  const sessionId=state.sessionId,results=root.querySelector('[data-classroom-promo-results]');
+  const template=root.querySelector('[data-excellent-template]');
+  const current=()=>root.isConnected&&state.active==='promo'&&state.sessionId===sessionId;
+  template.addEventListener('input',()=>{
+    try{localStorage.setItem('classroom-excellent-promo-template-v1',template.value);
+      root.querySelector('[data-template-saved]').textContent='已保存在本机浏览器';}
+    catch{root.querySelector('[data-template-saved]').textContent='浏览器暂不能保存，请先复制文案';}
+  });
+  v2Action('[data-copy-excellent-template]',async()=>{
+    await wbCopyText(template.value);toast('优秀学生模板已复制');
+  },root);
+  let refreshTimer,loading=false;
+  const refresh=async()=>{
+    if(loading||!current())return;
+    loading=true;
+    try{
+      const data=await Api.request(classroomApi+'?session='+encodeURIComponent(sessionId));
+      if(current()){
+        classroomRenderPromoDeliveries(results,data);
+        if(data.deliveries.some(row=>['generating','saving','preview'].includes(row.status)))
+          refreshTimer=setTimeout(refresh,1800);
+      }
+    }catch(error){if(current()){results.innerHTML='<p class="inline-error">'+escapeHtml(error.message)+'</p>';refreshTimer=setTimeout(refresh,4500);}}
+    finally{loading=false;}
+  };
+  refresh();
+}
+
+function classroomRenderPromoDeliveries(root,data){
+  const rows=data.deliveries.filter(row=>row.version).map(row=>{
+    const version=row.version,record=data.recordings.find(item=>item.id===row.recordingId);
+    const promoKeys=version.files.moments?['copy','moments','parent','poster','review']:['copy','parent','poster','review','report'];
+    const files=promoKeys.filter(key=>version.files[key]).map(key=>
+      '<div class="classroom-output"><strong>'+escapeHtml(classroomFileLabels[key]||key)+'</strong><div class="actions">'+
+      (key==='copy'?'<button type="button" class="secondary" data-promo-copy="'+escapeAttr(version.files[key])+'">复制朋友圈文案</button>':'')+
+      (key==='parent'?'<button type="button" class="secondary" data-promo-copy="'+escapeAttr(version.files[key])+'">复制家长反馈</button>':'')+
+      (['moments','poster','review'].includes(key)?'<a class="production-link" target="_blank" rel="noopener" href="'+escapeAttr(version.files[key])+'">查看图片</a>':'')+
+      '<button type="button" class="ghost" data-promo-folder="'+escapeAttr(row.id)+'" data-version="'+escapeAttr(version.id)+'">打开所在文件夹</button></div></div>').join('');
+    return '<article class="classroom-record"><div class="production-status"><strong>'+escapeHtml(row.topic||record?.name||'本课成品')+'</strong><span>已保存</span></div>'+files+'</article>';
+  }).join('');
+  const errors=data.deliveries.filter(row=>row.status==='failed').map(row=>'<article class="classroom-record"><strong>'+escapeHtml(row.topic||'课堂成品')+'</strong><p class="inline-error">'+escapeHtml(row.error||'生成失败，可回到本节课重试')+'</p></article>').join('');
+  root.innerHTML=rows+errors||v2Empty('本课还没有生成可用的宣发内容');
+  v2Action('[data-promo-folder]',async el=>{
+    await productionRequest('/moments/'+el.dataset.promoFolder+'/open-folder',{versionId:el.dataset.version});
+    toast('已在 Finder 中打开成品所在文件夹');
+  },root);
+  v2Action('[data-promo-copy]',async el=>{
+    const file=await fetch(el.dataset.promoCopy);
+    if(!file.ok)throw new Error('读取文案失败');
+    await wbCopyText(await file.text());toast('文案已复制');
   },root);
 }
 

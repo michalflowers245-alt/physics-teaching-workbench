@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {access, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
+import {access, mkdtemp, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {AppError} from './store.mjs';
 import {classifyTeachingQuestion} from './teaching-video-types.mjs';
@@ -10,25 +10,43 @@ const whisper = '/opt/homebrew/bin/whisper-cli';
 const frameMargin = 0.08;
 const videoTimescale = ['-video_track_timescale', '90000'];
 
-export function runTool(command, args, {cwd, stdin, timeout = 900_000, maxOutput = 12 * 1024 * 1024} = {}) {
+export function runTool(command, args, {cwd, stdin, timeout = 900_000, maxOutput = 12 * 1024 * 1024, captureStderr = false, onProgress} = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {cwd, stdio: [stdin ? 'pipe' : 'ignore', 'pipe', 'pipe']});
-    let output = [], bytes = 0, errors = '', reason;
+    let output = [], stderrOutput = [], bytes = 0, stderrBytes = 0, errors = '', reason, progressBuffer='';
     const stop = message => { reason = message; child.kill('SIGKILL'); };
     const timer = setTimeout(() => stop('处理超时，请重试这一阶段'), timeout);
     child.stdout.on('data', chunk => {
+      if(onProgress){
+        progressBuffer+=chunk.toString('utf8');
+        const lines=progressBuffer.split(/\r?\n/u);progressBuffer=lines.pop()||'';
+        for(const line of lines){
+          const match=line.match(/^out_time_us=(\d+)$/u);
+          if(match){const seconds=Number(match[1])/1_000_000;if(Number.isFinite(seconds))try{onProgress(seconds);}catch{}}
+        }
+      }
       bytes += chunk.length;
       if (bytes > maxOutput) stop('工具返回内容超出限制');
       else output.push(chunk);
     });
-    child.stderr.on('data', chunk => { errors = (errors + chunk.toString()).slice(-2000); });
+    child.stderr.on('data', chunk => {
+      errors = (errors + chunk.toString()).slice(-2000);
+      if (captureStderr && stderrBytes < maxOutput) {
+        const kept = chunk.subarray(0, maxOutput - stderrBytes);
+        stderrOutput.push(kept);
+        stderrBytes += kept.length;
+      }
+    });
     child.on('error', error => { clearTimeout(timer); reject(new AppError('本机工具无法启动：' + error.code, 503)); });
     child.on('close', code => {
       clearTimeout(timer);
       if (reason || code !== 0) {
         const detail = errors.split('\n').map(s => s.trim()).filter(Boolean).at(-1);
         reject(new AppError(reason || `本机工具处理失败${detail ? '：' + detail.slice(0, 220) : ''}`, 422));
-      } else resolve(Buffer.concat(output).toString('utf8'));
+      } else {
+        const stdout = Buffer.concat(output).toString('utf8');
+        resolve(captureStderr ? {stdout, stderr:Buffer.concat(stderrOutput).toString('utf8')} : stdout);
+      }
     });
     if (stdin) { child.stdin.on('error', () => {}); child.stdin.end(stdin); }
   });
@@ -230,19 +248,86 @@ export async function verifyClip(file, duration, geometry) {
   const tolerance = Math.max(.2, 3/geometry.fps);
   const lengths = [Number(result.video.duration),Number(result.audio.duration)];
   const startDrift = Math.abs(Number(result.video.start_time || 0)-Number(result.audio.start_time || 0));
-  if (result.video.codec_name !== 'h264' || result.audio.codec_name !== 'aac' ||
-      result.width !== geometry.width || result.height !== geometry.height ||
-      Math.abs(result.duration-duration) > tolerance || startDrift > .09 ||
-      lengths.some(n=>!Number.isFinite(n)) || Math.abs(lengths[0]-lengths[1]) > tolerance) {
-    throw new AppError('成片时长、比例或音视频流校验失败，请重试导出',422);
-  }
+  const issues=[];
+  if(result.video.codec_name!=='h264')issues.push('视频编码 '+result.video.codec_name);
+  if(result.audio.codec_name!=='aac')issues.push('音频编码 '+result.audio.codec_name);
+  if(result.width!==geometry.width||result.height!==geometry.height)issues.push(`画面 ${result.width}x${result.height}（要求 ${geometry.width}x${geometry.height}）`);
+  if(Math.abs(result.duration-duration)>tolerance)issues.push(`容器时长 ${result.duration.toFixed(3)}s（目标 ${duration.toFixed(3)}s，容差 ${tolerance.toFixed(3)}s）`);
+  if(startDrift>.09)issues.push(`音画起始偏差 ${startDrift.toFixed(3)}s`);
+  if(lengths.some(n=>!Number.isFinite(n)))issues.push('音视频流时长缺失');
+  else if(Math.abs(lengths[0]-lengths[1])>tolerance)issues.push(`视频流 ${lengths[0].toFixed(3)}s、音频流 ${lengths[1].toFixed(3)}s`);
+  if(issues.length)throw new AppError('成片校验未通过：'+issues.join('；'),422);
   for (const point of [0, Math.max(0, result.duration - .4)]) {
     await runTool(ffmpeg,['-nostdin','-v','error','-xerror','-ss',String(point),'-i',file,'-t','0.32','-map','0:v','-map','0:a','-f','null','-'],{timeout:60_000});
   }
   return result.duration;
 }
 
-export async function renderClip({source, geometry, clip, output, dir, renderImage}) {
+export async function repairOpeningBlackFrame({file,dir,expectedDuration,geometry}){
+  const statsPath=join(dir,'opening-frame-stats.txt'),repaired=join(dir,'opening-frame-repaired.mp4');
+  const width=Math.max(2,Number(geometry.width)||1920),height=Math.max(2,Number(geometry.height)||1080);
+  const cropEven=(value)=>Math.max(2,Math.round(value/2)*2);
+  const cropWidth=Math.min(cropEven(width),cropEven(width*1696/1920));
+  const cropHeight=Math.min(cropEven(height),cropEven(height*832/1080));
+  const cropX=Math.min(cropEven(width-cropWidth),cropEven(width*112/1920));
+  const cropY=Math.min(cropEven(height-cropHeight),cropEven(height*124/1080));
+  const openingCrop=`crop=${cropWidth}:${cropHeight}:${cropX}:${cropY}`;
+  await runTool(ffmpeg,['-nostdin','-hide_banner','-v','error','-y','-i',file,'-map','0:v:0',
+    '-vf',openingCrop+',signalstats,metadata=print:file='+statsPath,'-frames:v','91','-f','null','-'],{cwd:dir,timeout:60_000});
+  const stats=await readFile(statsPath,'utf8');
+  const frames=stats.split(/(?=frame:\d+)/u).map((frame)=>({
+    index:Number(frame.match(/^frame:(\d+)/u)?.[1]),
+    ptsTime:Number(frame.match(/pts_time:([\d.]+)/u)?.[1]),
+    y:Number(frame.match(/lavfi\.signalstats\.YAVG=([\d.]+)/u)?.[1])
+  })).filter(frame=>Number.isInteger(frame.index)&&Number.isFinite(frame.y));
+  if(frames.length<2)throw new AppError('无法核验视频开场画面');
+  if(frames[0].y>=120)return {openingFrameFixed:false,firstFrameY:frames[0].y};
+  const firstBrightFrame=frames.find(frame=>frame.index>0&&frame.y>=120);
+  if(!firstBrightFrame)throw new AppError('开场前 3 秒未找到亮色标题画面，已停止导出以免留下黑屏封面');
+  const frameDuration=Number.isFinite(firstBrightFrame.ptsTime)&&firstBrightFrame.ptsTime>0
+    ?firstBrightFrame.ptsTime:firstBrightFrame.index/Math.max(1,Number(geometry.fps)||30);
+  await runTool(ffmpeg,['-nostdin','-v','error','-y','-i',file,'-map','0:v:0','-map','0:a:0',
+    '-vf',`trim=start_frame=${firstBrightFrame.index},setpts=PTS-STARTPTS,tpad=start_mode=clone:start_duration=${frameDuration}`,
+    '-t',String(expectedDuration),'-c:v','libx264','-preset','veryfast','-crf','18','-profile:v','high','-pix_fmt','yuv420p',
+    '-c:a','copy','-movflags','+faststart',repaired],{cwd:dir,timeout:900_000});
+  const duration=await verifyClip(repaired,expectedDuration,geometry);
+  const verifyPath=join(dir,'opening-frame-verify.txt');
+  await runTool(ffmpeg,['-nostdin','-hide_banner','-v','error','-y','-i',repaired,'-map','0:v:0',
+    '-vf',openingCrop+',signalstats,metadata=print:file='+verifyPath,'-frames:v','1','-f','null','-'],{cwd:dir,timeout:60_000});
+  const verified=await readFile(verifyPath,'utf8');
+  const firstY=Number(verified.match(/lavfi\.signalstats\.YAVG=([\d.]+)/u)?.[1]);
+  if(!Number.isFinite(firstY)||firstY<120)throw new AppError('成片首帧不是亮色标题画面，黑屏修复未通过检查');
+  await rename(repaired,file);
+  return {duration,openingFrameFixed:true,firstFrameY:frames[0].y,firstBrightFrameIndex:firstBrightFrame.index,
+    firstBrightFrameSeconds:frameDuration,repairedFirstFrameY:firstY};
+}
+
+export async function attachFirstFrameCover({file,dir,expectedDuration,geometry}){
+  const poster=join(dir,'video-cover.jpg'),covered=join(dir,'video-with-cover.mp4');
+  await runTool(ffmpeg,['-nostdin','-v','error','-y','-i',file,'-map','0:v:0','-frames:v','1','-q:v','2','-update','1',poster],{cwd:dir,timeout:120_000});
+  await runTool(ffmpeg,['-nostdin','-v','error','-y','-i',file,'-i',poster,'-map','0:v:0','-map','0:a:0','-map','1:v:0',
+    '-map_metadata','0','-c','copy','-disposition:v:1','attached_pic','-metadata:s:v:1','title=视频封面','-movflags','+faststart',covered],{cwd:dir,timeout:120_000});
+  const inspected=JSON.parse(await runTool('/opt/homebrew/bin/ffprobe',['-v','error','-show_streams','-of','json',covered],{cwd:dir,timeout:60_000}));
+  if(!inspected.streams?.some(stream=>stream.codec_type==='video'&&stream.disposition?.attached_pic&&stream.codec_name==='mjpeg'))
+    throw new AppError('视频封面未能写入 MP4');
+  const openingStats=join(dir,'cover-opening-stats.txt');
+  await runTool(ffmpeg,['-nostdin','-hide_banner','-v','error','-y','-i',covered,'-map','0:v:0',
+    '-vf','signalstats,metadata=print:file='+openingStats,'-frames:v','1','-f','null','-'],{cwd:dir,timeout:60_000});
+  const opening=await readFile(openingStats,'utf8');
+  const firstY=Number(opening.match(/lavfi\.signalstats\.YAVG=([\d.]+)/u)?.[1]);
+  if(!Number.isFinite(firstY)||firstY<120)throw new AppError('输出视频第 0 帧仍然是暗画面，未保存成片');
+  const coverStats=join(dir,'cover-image-stats.txt');
+  await runTool(ffmpeg,['-nostdin','-hide_banner','-v','error','-y','-i',covered,'-map','0:v:1',
+    '-vf','signalstats,metadata=print:file='+coverStats,'-frames:v','1','-f','null','-'],{cwd:dir,timeout:60_000});
+  const coverText=await readFile(coverStats,'utf8');
+  const coverY=Number(coverText.match(/lavfi\.signalstats\.YAVG=([\d.]+)/u)?.[1]);
+  if(!Number.isFinite(coverY)||coverY<120)throw new AppError('嵌入封面不是亮色首帧，未保存成片');
+  const duration=await verifyClip(covered,expectedDuration,geometry);
+  await rename(covered,file);
+  return {duration,coverEmbedded:true,coverFrameSeconds:0,coverFirstFrameY:coverY};
+}
+
+export async function renderClip({source, geometry, clip, output, dir, renderImage, onProgress}) {
   const work = await mkdtemp(join(dir,'render-'));
   const intro = 2.5, outro = 2.5, length = clip.end - clip.start;
   const total = length + intro + outro;
@@ -272,8 +357,8 @@ export async function renderClip({source, geometry, clip, output, dir, renderIma
       } catch { /* The precise route handles media with incompatible packet boundaries. */ }
     }
     await runTool(ffmpeg,[...media,'-y',...seek,'-vf',`${pad}scale=${geometry.width}:${geometry.height}:flags=lanczos,setsar=1,format=yuv420p`,
-      '-fps_mode:v','passthrough','-enc_time_base:v','1:90000','-c:v','libx264','-preset','veryfast','-crf','17','-profile:v','high',
-      '-c:a','aac','-ar','48000','-ac','2',...videoTimescale,'body.mp4'],{cwd:work});
+      '-fps_mode:v','passthrough','-enc_time_base:v','1:90000','-progress','pipe:1','-nostats','-c:v','libx264','-preset','veryfast','-crf','17','-profile:v','high',
+      '-c:a','aac','-ar','48000','-ac','2',...videoTimescale,'body.mp4'],{cwd:work,onProgress});
     await joinFiles();
     return {duration:await verifyClip(output,total,geometry),mode:'精确切点导出',intro,outro};
   } finally { await rm(work,{recursive:true,force:true}); }

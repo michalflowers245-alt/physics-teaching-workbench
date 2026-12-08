@@ -90,10 +90,26 @@ export class Store {
         else {gate.progress={};gate.revisions=[];if(gate.plan.locked)throw new AppError('请通过确认锁定发布课程任务');}
       }
       for(const [cid,gate]of Object.entries(state.courses))if(!next.courses[cid])next.courses[cid]=clone(gate);
-      for(const [id,session]of Object.entries(next.sessions))if(!state.sessions[id]){session.confirmations={};session.revisions=[];session.pdf.confirmed=false;session.wrongbook.confirmed=false;session.scoring.confirmed=false;}
+      for(const [id,session]of Object.entries(next.sessions))if(!state.sessions[id]){session.confirmations={};session.revisions=[];session.pdf.confirmed=false;session.wrongbook.confirmed=false;session.scoring.confirmed=false;delete session.wrongbook.batches;for(const correction of session.corrections)delete correction.retests;}
       for(const [id,session]of Object.entries(state.sessions)){
         if(!next.sessions[id])next.sessions[id]=clone(session);
-        else {next.sessions[id].confirmations=clone(session.confirmations);next.sessions[id].revisions=clone(session.revisions);}
+        else {
+          const draft=next.sessions[id];
+          draft.confirmations=clone(session.confirmations);
+          draft.revisions=clone(session.revisions);
+          if(session.wrongbook.batches)draft.wrongbook.batches=clone(session.wrongbook.batches);
+          else delete draft.wrongbook.batches;
+          const original=new Map(session.corrections.map(item=>[item.id,item]));
+          for(const correction of draft.corrections){
+            const saved=original.get(correction.id);
+            if(saved?.retests){
+              if(saved.studentId!==correction.studentId||saved.question!==correction.question)throw new AppError('已有复测的订正不能更换学生或题号');
+              correction.retests=clone(saved.retests);
+            }else delete correction.retests;
+          }
+          const retained=new Set(draft.corrections.map(item=>item.id));
+          draft.corrections.push(...session.corrections.filter(c=>c.retests?.length&&!retained.has(c.id)).map(clone));
+        }
       }
       next.ai.key='';
       for(const key of Object.keys(state))delete state[key];

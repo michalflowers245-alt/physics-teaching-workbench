@@ -33,12 +33,13 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const server=createServer(async(req,res)=>{
   try {
     protect(req,port);
+    if (env.PANEL_RECOVERY_READ_ONLY === '1' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) throw new AppError('恢复演练只读', 405);
     const url=new URL(req.url || '/', 'http://127.0.0.1:'+port);
     if(req.method==='OPTIONS'){res.writeHead(204);res.end();return;}
     if(req.method==='GET'&&url.pathname==='/api/ai/status'){sendJson(res,200,await models.status({force:true}));return;}
     if(await classroom.run(req,res,url))return;
     if(await production.run(req,res,url))return;
-    if(await routePhysicsExam(req,res,url,{root,env,dataDir:physicsExamDataDir,panelStore:store,getStore:getPhysicsExamStore,getMaterialLibrary:getPhysicsMaterialLibrary}))return;
+    if(await routePhysicsExam(req,res,url,{root,dataDir:physicsExamDataDir,panelStore:store,getStore:getPhysicsExamStore,getMaterialLibrary:getPhysicsMaterialLibrary}))return;
     if(await route(req,res,url,store,engine,env,models))return;
     if(!['GET','HEAD'].includes(req.method))throw new AppError('不支持的操作',405);
     const requested=decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname);

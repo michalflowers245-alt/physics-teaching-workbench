@@ -373,6 +373,21 @@ input.grade-b, select.grade-b, .grade-b { color: var(--bad); background: var(--s
 .production-drop strong { font-size: 15px; font-weight: 600; }
 .classroom-downloads { gap: 8px; }
 .classroom-downloads .production-link { min-height: 36px; }
+.nav-subgroup { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px; }
+.nav-subgroup>summary { cursor: pointer; list-style: none; min-height: 35px; padding: 8px 12px; color: var(--muted); font-size: 12px; }
+.nav-subgroup>summary::-webkit-details-marker { display: none; }
+.nav-subgroup>button { margin: 0 6px 5px; width: calc(100% - 12px); }
+.classroom-context>div { min-width: 0; }
+.classroom-context>div p { margin: 4px 0 0; color: var(--muted); }
+.classroom-output { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.classroom-output:last-child { border-bottom: 0; }
+.classroom-output>strong { min-width: 110px; }
+.classroom-output .actions { margin: 0; }
+[data-excellent-template] { width: 100%; min-height: 150px; }
+@media(max-width:650px) {
+  .classroom-output { align-items: flex-start; flex-direction: column; }
+  .classroom-output .actions { width: 100%; }
+}
 :where(.v2-dialog) .dialog-heading { gap: 12px; }
 .dialog-heading button { flex-shrink: 0; }
 .notice-stack .wb-notice { border-radius: var(--studio-radius); box-shadow: var(--studio-overlay-shadow); }

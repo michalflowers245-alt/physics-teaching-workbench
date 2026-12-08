@@ -20,11 +20,15 @@ function physicsExamNav(){
     return '<button type="button" data-nav="'+escapeAttr(key)+'" title="'+escapeAttr(title)+'">'+(icons[page[3]]||icons.file)+
       '<span>'+escapeHtml(title)+'</span><i class="nav-selected-dot"></i></button>';
   };
-  const daily=[['classroom'],['moments','宣发素材']].map(([key,label])=>button(key,label)).join('');
-  const tools=[['overview'],['feedback','学生跟进'],['scores'],['knowledge'],['pdf'],['wrongbook'],['recording'],
-    ['gate'],['exam'],['setup'],['ai'],['agent'],['outreach']];
-  return '<nav class="nav" aria-label="主导航"><div class="nav-group editorial-daily">'+daily+'</div>'+
-    '<details class="nav-group classroom-tools" data-detail="classroom-tools"><summary><span>更多工具</span><i aria-hidden="true">+</i></summary><div class="editorial-tool-list">'+tools.map(([key,label])=>button(key,label)).join('')+'</div></details></nav>';
+  const primary=[['classroom'],['promo','宣发'],['scores','测评跟进'],['recording','录课']]
+    .map(([key,label])=>button(key,label)).join('');
+  const assessment=[['overview'],['feedback','一对一反馈'],['knowledge'],['pdf'],['wrongbook']]
+    .map(([key,label])=>button(key,label)).join('');
+  const tools=[['exam'],['ai'],['agent']].map(([key,label])=>button(key,label)).join('');
+  return '<nav class="nav" aria-label="主导航"><div class="nav-group editorial-daily">'+primary+'</div>'+
+    '<details class="nav-group classroom-tools" data-detail="classroom-tools"><summary><span>测评更多功能</span><i aria-hidden="true">+</i></summary><div class="editorial-tool-list">'+
+    assessment+tools+
+    '</div></details></nav>';
 }
 
 function wbShell(){
@@ -34,6 +38,12 @@ function wbShell(){
 function wbBindShell(){
   physicsExamOriginal.wbBindShell();
   const menu=document.querySelector('.classroom-tools');
+  if(menu&&matchMedia('(max-width: 660px)').matches){
+    const close=()=>{if(menu.isConnected&&menu.open)menu.open=false;};
+    close();
+    requestAnimationFrame(close);
+    setTimeout(close,60);
+  }
   menu?.addEventListener('click',event=>{
     if(event.target.closest('[data-nav]')&&matchMedia('(max-width: 660px)').matches){
       menu.open=false;

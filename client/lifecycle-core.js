@@ -50,11 +50,12 @@ async function restorePanelStateFromDisk(){
     if(v2.conflict)await v2.replica.write(v2.conflict,'conflict');
     try{localStorage.setItem('physics-v2-migrated','true');}catch{}
     const page=new URLSearchParams(location.search);
-    if(speechEntry)state.active='moments';
+    if(speechEntry)state.active='classroom';
     else if(page.get('view')==='ai')state.active='ai';
     else {
       const requested=page.get('view');
-      state.active=['outreach','wrongbook'].includes(requested)?requested:'classroom';
+      state.active=requested==='outreach'?'promo':requested==='gate'?'classroom':
+        ['promo','recording','wrongbook','overview','scores','knowledge','pdf','feedback','setup','agent','exam'].includes(requested)?requested:'classroom';
       const lesson=Object.hasOwn(state.sessions,page.get('lesson'))?state.sessions[page.get('lesson')]:null;
       if(lesson)Domain.selectSession(state,lesson.lesson);
       if(requested==='wrongbook'&&page.get('tab')==='diagnosis')wbUI().wrongbookTab='diagnosis';
@@ -212,9 +213,9 @@ function wbHeader(){
   base=base.replace('</div></details>','<div class="v2-history-results">'+(records.length?records.map(s=>'<button class="secondary" data-v2-history-load="'+escapeAttr(s.id)+'">打开此课完整记录 · '+Object.keys(s.confirmations).length+'类已确认 / 草稿保留</button>').join(''):'<p class="hint">没有此课记录。请选择其他查询条件。</p>')+'</div></div></details>');
   const grade=currentGrade();
   const context='<div class="v2-context-bar"><label>班级<select data-v2-context="gradeId" aria-label="当前班级">'+state.grades.filter(g=>!g.inactive).map(g=>'<option value="'+g.id+'" '+(g.id===grade.id?'selected':'')+'>'+escapeHtml(g.name)+'</option>').join('')+'</select></label><label>年份<input data-v2-context="year" aria-label="当前年份" type="number" min="2000" max="2100" value="'+escapeAttr(state.lesson.year)+'"></label><label>学期<select data-v2-context="term" aria-label="当前学期">'+TERMS.map(t=>'<option '+(t===state.lesson.term?'selected':'')+'>'+t+'</option>').join('')+'</select></label><label>课次<select data-v2-context="lessonNo" aria-label="当前课次">'+lessonOptions().map(n=>'<option value="'+n+'" '+(String(n)===String(state.lesson.lessonNo)?'selected':'')+'>第'+n+'次课</option>').join('')+'</select></label><span class="context-draft">当前录入 · 自动保存草稿</span><button class="ghost" data-v2-search>搜索 ⌘K</button><button class="ghost" data-v2-jobs>任务中心</button></div>';
-  const productionPage=['recording','moments'].includes(state.active);
-  const tools='<div class="v2-context-bar production-global-tools"><span class="context-draft">课次在下方关联</span><button class="ghost" data-v2-search>搜索 ⌘K</button><button class="ghost" data-v2-jobs>任务中心</button></div>';
-  return base+(['classroom','outreach'].includes(state.active)?'':productionPage?tools:context)+teachingFlowHeader()+(v2.conflict?'<div class="inline-error" role="alert">另一页面保存了新版本。你的草稿仍在。<button class="secondary" data-v2-conflict>比较并保留两份</button></div>':'');
+  const productionPage=['recording','moments','promo'].includes(state.active);
+  const tools='<div class="v2-context-bar production-global-tools"><span class="context-draft">'+(state.active==='recording'?'不用选课次 · 日期与主题自动整理':'课次在下方关联')+'</span><button class="ghost" data-v2-search>搜索 ⌘K</button><button class="ghost" data-v2-jobs>任务中心</button></div>';
+  return base+(['classroom','promo','outreach'].includes(state.active)?'':productionPage?tools:context)+teachingFlowHeader()+(v2.conflict?'<div class="inline-error" role="alert">另一页面保存了新版本。你的草稿仍在。<button class="secondary" data-v2-conflict>比较并保留两份</button></div>':'');
 }
 function wbEnhance(){
   coreOriginal.wbEnhance();

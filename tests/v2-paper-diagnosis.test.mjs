@@ -96,3 +96,74 @@ test("课前测回写只接收已核实作答，旧标准或修订前的数据�
   assert.equal(ExamDomain.activeAttempts(engineWithPanelEvidence(stored, record).engine).length, 0);
   assert.equal(stored.engine.attempts.length, 62);
 });
+
+function transactionalFixture(record) {
+  return {
+    get: () => record,
+    checkRevision(expected, current) {
+      if (expected !== current) throw Object.assign(new Error("outdated"), { status: 409 });
+    },
+    transact(expected, update) {
+      this.checkRevision(expected, record.revision);
+      const draft = structuredClone(record.state);
+      update(draft);
+      record.state = draft;
+      record.revision++;
+      return record;
+    }
+  };
+}
+
+test("批量校对拒绝缺考与陈旧候选，撤销不会覆盖后来修改的答项", async () => {
+  const { reviewBatch } = await import("../server/assessment-review.mjs");
+  const { record, session } = fixture();
+  session.pdf = { materialId: "paper-1", pairs: session.scores.map((row, index) => ({
+    studentId: row.studentId, start: index, end: index, matchMethod: "manual",
+  })) };
+  session.confirmations.pdf = { version: 1, snapshot: structuredClone(session.pdf) };
+  for (const row of session.wrongbook.rows) row.checked = false;
+  session.wrongbook.rows[0].choiceCandidates = { "1": { source: "obsolete", answer: "B", uncertain: false, page: 1 } };
+  const store = transactionalFixture(record);
+  const call = body => reviewBatch(store, sessionId, { question: "1", expectedRevision: record.revision, ...body });
+  const list = call({ action: "load" }).students;
+  assert.equal(list[0].suggested, "");
+  assert.ok(list[21].reason);
+  const changes = { studentIds: ["student-1", "student-2"], answer: "B" };
+  const { token } = call({ action: "preview", ...changes });
+  assert.throws(() => call({ action: "apply", ...changes, token: "other" }), { status: 422 });
+  call({ action: "apply", ...changes, token });
+  const book = record.state.sessions[sessionId].wrongbook;
+  assert.equal(book.rows[0].answers["1"], "B");
+  book.rows[1].answers["1"] = "C";
+  assert.throws(() => call({ action: "undo", batchId: book.batches[0].id }), { status: 422 });
+  assert.equal(record.state.sessions[sessionId].wrongbook.rows[1].answers["1"], "C");
+});
+
+test("独立复测绑定答案版本，主观题待教师核对并保留首答", async () => {
+  const { assessmentRetest } = await import("../server/assessment-retest.mjs");
+  const { record, session, stored } = fixture();
+  const origin = stored.engine.questions[0];
+  origin.physicalModel = "串联分压";
+  const variant = question("variant_11", "1", { canonicalExamId: "exam-2", physicalModel: "串联分压", stem: "新电路的分压关系",
+    type: "计算题", pageNo: 1, score: 3, imageReviewed: true,
+    imageAssets: [{ kind: "question-crop", id: "asset_test12345", pageNo: 1, exportApproved: true }] });
+  stored.engine.questions.push(variant);
+  session.corrections = [{ id: "fix", studentId: "student-21", question: "1", originalAnswer: "B",
+    standard: { answer: "A" }, status: "passed", attempts: [{ status: "passed" }] }];
+  const store = transactionalFixture(record);
+  const call = body => assessmentRetest(store, stored, sessionId, { correctionId: "fix", expectedRevision: record.revision, ...body });
+  assert.equal(call({ action: "load" }).choices[0].id, variant.id);
+  const dueOn = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+  call({ action: "assign", questionId: variant.id, dueOn });
+  const { id: retestId } = record.state.sessions[sessionId].corrections[0].retests[0];
+  assert.ok(!Object.hasOwn(call({ action: "preview", retestId }).question, "answer"));
+  variant.answer = "标准改写";
+  assert.throws(() => call({ action: "submit", retestId, answer: "先求电流", independent: true }), { status: 422 });
+  variant.answer = "A";
+  call({ action: "submit", retestId, answer: "先求电流", independent: true });
+  assert.equal(call({ action: "load" }).retests[0].status, "review");
+  assert.equal(call({ action: "preview", retestId }).standard, "A");
+  call({ action: "review", retestId, reason: "分压推导正确", verdict: "passed" });
+  const result = call({ action: "load" }).retests[0];
+  assert.deepEqual([result.status, result.firstAnswer], ["passed", "先求电流"]);
+});
