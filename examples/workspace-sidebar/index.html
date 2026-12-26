@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>物理工作台 · 导航演示</title>
+  <link rel="stylesheet" href="./workspace-sidebar.css">
+  <style>
+    :root {
+      --desk-font: "PingFang SC", system-ui, sans-serif;
+      --desk-cover: #112f31; --desk-ink: #122e30; --desk-line: #d8e1dd; --desk-green: #126653;
+      --desk-muted: #526661; --desk-well: #eef6f1; --desk-focus: #19765f;
+      --desk-danger: #963a31; --desk-mint: #e0efe8; --desk-gutter: 14px;
+    }
+    body { margin: 0; font: 15px/1.65 var(--desk-font); background: #f4f6f3; color: var(--desk-ink); }
+    main { box-sizing: border-box; }
+    h2 { font-size: 30px; margin: 0; }
+    p { color: var(--desk-muted); }
+    .wb-sidebar .wb-utilities, .wb-sidebar .wb-backup { display: none; }
+    .travertine-emblem { color: white; }
+  </style>
+</head>
+<body class="wb-with-sidebar">
+  <main class="travertine-main">
+    <h2 aria-live="polite"></h2>
+    <p>这是主导航演示。选择左侧页面或展开「更多」查看选中效果。窄屏请点左上角菜单。</p>
+    <p>示例只切换标题，不连接教学数据库。检索、任务与备份由工作台提供，演示中已隐藏。</p>
+  </main>
+  <script type="module">
+    import {sidebarHTML,bindSidebar,syncSidebar} from './workspace-sidebar.mjs';
+    const labels = {
+      classroom:'本节课', study:'学习方法', wrongbook:'诊断室', feedback:'家长沟通',
+      mastery:'名师经营', promo:'宣发', scores:'测评跟进', recording:'录课',
+      overview:'测评与校对', knowledge:'题目解析', pdf:'PDF 拆分', exam:'中考分析引擎', ai:'AI 配置', agent:'智能助手'
+    };
+    document.body.insertAdjacentHTML('afterbegin',sidebarHTML({emblem:'物', labels, saveIndicator:''}));
+    const side = document.querySelector('.wb-sidebar');
+    bindSidebar(side);
+    function select(key) {
+      for (const node of side.querySelectorAll('[data-nav]')) {
+        node.setAttribute('aria-current',node.dataset.nav === key ? 'page' : 'false');
+      }
+      document.querySelector('h2').textContent = labels[key];
+      syncSidebar(side);
+    }
+    side.addEventListener('click', event => {
+      const button = event.target.closest('[data-nav]');
+      if (button) select(button.dataset.nav);
+    });
+    select('wrongbook');
+  </script>
+</body>
+</html>

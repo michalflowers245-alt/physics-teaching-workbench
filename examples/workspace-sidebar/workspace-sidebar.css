@@ -1,0 +1,185 @@
+/* First named layer so the shell wins over older page-specific !important themes. */
+@layer workspaceSidebar {
+  @media screen {
+    html:has(.wb-with-sidebar) { --desk-top: 0px !important; }
+    .wb-with-sidebar {
+      --sidebar-width: clamp(188px, 14vw, 222px);
+      display: grid !important;
+      grid-template-columns: var(--sidebar-width) minmax(0,1fr) !important;
+      align-items: start !important;
+      gap: 0 !important;
+      overflow: visible !important;
+    }
+    .wb-with-sidebar > .travertine-main {
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 1496px !important;
+      margin: 0 auto !important;
+      padding: clamp(22px,2.5vw,40px) clamp(20px,2.8vw,48px) 32px !important;
+    }
+    .wb-sidebar {
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      height: 100dvh;
+      min-width: 0;
+      z-index: 85;
+      background: white;
+      border-right: 1px solid var(--desk-line);
+      color: var(--desk-ink);
+      font: 15px/1.5 var(--desk-font);
+      overflow: auto;
+    }
+    .wb-sidebar, .wb-sidebar * { box-sizing: border-box; }
+    .wb-identity, .wb-drawer-head {
+      display: flex; align-items: center; gap: 11px;
+      padding: 23px 18px; flex: none;
+      font: 670 18px/1.4 var(--desk-font) !important;
+    }
+    .wb-identity h1 { margin: 0 !important; font: inherit !important; color: inherit !important; letter-spacing: .03em !important; }
+    .wb-identity .travertine-emblem {
+      display: grid !important; place-items: center;
+      width: 38px !important; height: 38px !important;
+      background: var(--desk-cover) !important; border-radius: 11px !important;
+    }
+    .wb-identity .travertine-emblem svg { width: 36px !important; height: 36px !important; }
+    .wb-sidebar .wb-links {
+      display: flex !important;
+      flex: 1 1 auto !important;
+      flex-direction: column !important;
+      flex-wrap: nowrap !important;
+      align-items: stretch !important;
+      justify-content: flex-start !important;
+      gap: 5px !important;
+      min-height: 96px !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-height: none !important;
+      margin: 0 !important;
+      padding: 6px 13px 18px !important;
+      overflow: hidden auto !important;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      background: transparent !important;
+      border: 0 !important;
+    }
+    .wb-sidebar :is(button,summary,:where(.wb-backup) label) {
+      display: flex !important;
+      flex: none !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      gap: 12px !important;
+      min-width: 0 !important;
+      width: 100% !important;
+      height: auto !important;
+      min-height: 44px !important;
+      margin: 0 !important;
+      padding: 10px 15px !important;
+      border: none !important;
+      border-radius: 9px !important;
+      color: var(--desk-ink) !important;
+      background: transparent !important;
+      font: 550 15px/1.5 var(--desk-font) !important;
+      text-align: left !important;
+      letter-spacing: normal !important;
+      box-shadow: none !important;
+      cursor: pointer;
+      list-style: none;
+      transform: none !important;
+    }
+    .wb-sidebar :is(button,summary) span { display: block !important; font: inherit !important; color: inherit !important; }
+    .wb-sidebar :is(button,summary) svg {
+      display: block !important; width: 19px !important; height: 19px !important;
+      color: currentColor !important; opacity: .86 !important; flex: none;
+    }
+    .wb-sidebar :is(button,summary,label):hover { background: var(--desk-well) !important; color: var(--desk-green) !important; }
+    .wb-sidebar :is(button,summary):focus-visible,.wb-backup label:focus-within {
+      outline: 2px solid var(--desk-focus) !important; outline-offset: -2px !important;
+    }
+    .wb-links [data-nav][aria-current=page], .wb-more:not([open]):has([aria-current=page]) > summary {
+      background: var(--desk-mint) !important; color: #0d604f !important;
+      font-weight: 670 !important; box-shadow: inset 3px 0 var(--desk-green) !important;
+    }
+    .wb-sidebar button:is([hidden],[data-sidebar-open]), #wb-drawer:not([open]) { display: none !important; }
+    .wb-sidebar :is(.wb-more,.wb-backup) { flex: none; width: 100%; border: 0; padding: 0; margin: 0; }
+    .wb-sidebar summary::-webkit-details-marker { display: none; }
+    .wb-sidebar summary svg:last-child { margin-left: auto; width: 16px !important; }
+    .wb-sidebar details[open] > summary svg:last-child { transform: rotate(180deg); }
+    .wb-group {
+      padding: 15px 14px 5px;
+      margin: 6px 0 2px;
+      border-top: 1px solid var(--desk-line);
+      color: var(--desk-muted);
+      font: 500 12px/1.5 var(--desk-font);
+    }
+    .wb-more :is(button,.wb-backup summary,.wb-backup label) {
+      min-height: 39px !important; padding: 8px 11px 8px 22px !important; font-size: 14px !important;
+    }
+    .wb-backup label { position: relative; overflow: hidden; }
+    .wb-backup input[type=file] { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; opacity: 0 !important; cursor: pointer; }
+    .wb-backup p { padding: 0 14px; color: var(--desk-muted) !important; font-size: 12px !important; }
+    .wb-utilities {
+      display: flex; flex-wrap: wrap; gap: 2px; align-items: center;
+      margin: auto 13px 0; padding: 12px 0 18px; border-top: 1px solid var(--desk-line);
+    }
+    .wb-utilities button { font-size: 14px !important; min-height: 40px !important; }
+    .wb-utilities kbd {
+      margin-left: auto; border: 1px solid var(--desk-line); padding: 1px 6px;
+      border-radius: 5px; color: var(--desk-muted); font: 12px/1.4 var(--desk-font);
+    }
+    .wb-status { width: 100%; margin-top: 7px; }
+    .wb-status [data-save-indicator] {
+      display: flex !important; gap: 9px; padding: 5px 12px; align-items: center;
+      color: var(--desk-muted) !important; font: 13px/1.6 var(--desk-font) !important;
+    }
+    .wb-status .save-dot { width: 7px; height: 7px; background: #43886b; border-radius: 50%; flex: none; }
+    .wb-status:has([data-save-retry]:not([hidden])) [data-save-indicator] { color: var(--desk-danger) !important; }
+    .wb-status:has([data-save-retry]:not([hidden])) .save-dot { background: var(--desk-danger) !important; }
+    .wb-status [data-save-retry]:not([hidden]) { background: #fff0eb !important; color: var(--desk-danger) !important; justify-content: center !important; }
+    @media (max-height: 720px) {
+      .wb-identity { padding-block: 12px; }
+      .wb-utilities { padding-block: 6px; }
+      .wb-sidebar .wb-links { gap: 2px !important; }
+      .wb-links > button, .wb-more > summary { min-height: 40px !important; padding-block: 8px !important; }
+    }
+    @media (max-width: 959px) {
+      html:has(.wb-with-sidebar) { --desk-top: 60px !important; }
+      .wb-with-sidebar { display: block !important; }
+      .wb-with-sidebar > .travertine-main { padding: 20px var(--desk-gutter) 32px !important; }
+      .wb-sidebar {
+        flex-direction: row; flex-wrap: wrap; align-items: center;
+        height: auto; min-height: 60px; padding: 7px 10px;
+        border: none; border-bottom: 1px solid var(--desk-line);
+        overflow: visible;
+      }
+      .wb-identity { padding: 0; gap: 6px; font-size: 16px !important; }
+      .wb-identity .travertine-emblem { display: none !important; }
+      .wb-sidebar button:is([data-sidebar-open],[data-sidebar-close]) {
+        display: flex !important; width: 44px !important; padding: 0 !important;
+        justify-content: center !important; background: var(--desk-well) !important;
+      }
+      .wb-utilities { display: contents; }
+      .wb-utilities button { width: auto !important; padding: 8px !important; gap: 5px !important; min-height: 44px !important; }
+      .wb-utilities button[data-travertine-search] { margin-left: auto !important; }
+      .wb-utilities kbd,.wb-status:has([data-save-retry][hidden]) { display: none; }
+      .wb-status { display: flex; align-items: center; justify-content: space-between; margin-top: 0; }
+      html:has(#wb-drawer[open]) { overflow: hidden; }
+      #wb-drawer[open] {
+        display: flex !important; flex-direction: column; margin: 0 !important; padding: 0 !important;
+        inset: 0 auto 0 0 !important; border: none !important; border-radius: 0 !important;
+        width: min(282px,88vw) !important; max-width: none !important;
+        height: 100dvh !important; max-height: none !important;
+        color: var(--desk-ink) !important; background: white !important;
+      }
+      #wb-drawer::backdrop { background: #0f292d66; }
+      .wb-drawer-head { justify-content: space-between; padding: 10px 16px 10px 24px; }
+      .wb-more :is(button,.wb-backup summary,.wb-backup label) { min-height: 44px !important; }
+    }
+    @media (max-width: 359px) {
+      .wb-utilities button svg { display: none !important; }
+    }
+  }
+  @media print { .wb-sidebar { display: none !important; } }
+}
