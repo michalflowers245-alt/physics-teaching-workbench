@@ -1,0 +1,394 @@
+/* Pirate log. Load before workspace-sidebar.css to take precedence over
+   legacy important declarations. Print templates never enter this layer. */
+@layer fleet {
+@media screen {
+:root {
+  --coal: #111722; --sun: #ffce29; --red: #d52c20; --ocean: #085973;
+  --paper: #fff7e3 !important; --ink: var(--coal) !important; --muted: #535361 !important;
+  --green: var(--ocean) !important; --green-dark: #133049 !important; --cover: var(--coal) !important;
+  --mint: #ffeb95 !important; --mint-strong:var(--sun) !important; --line:#c6bba6 !important;
+  --desk-paper: var(--paper) !important; --desk-card:#fffdfa !important;
+  --desk-ink:var(--coal) !important; --desk-muted:var(--muted) !important;
+  --desk-green:var(--ocean) !important; --desk-hover:#142c41 !important;
+  --desk-action: #124361 !important; --desk-focus:#0078b8 !important;
+  --desk-cover:var(--coal) !important; --desk-bright:var(--sun) !important;
+  --desk-line: #c8bfae !important; --desk-field:#696862 !important;
+  --desk-mint: #ffec97 !important; --desk-well:#fff4cf !important; --desk-tabs:#ffefc4 !important;
+  --desk-radius:5px !important; --desk-control:5px !important; --radius:6px !important;
+  --desk-shadow: 3px 3px var(--coal) !important; --desk-gap:clamp(14px,1.6vw,24px) !important;
+  --dots:radial-gradient(#90502121 .85px,transparent 1px) 0 0/6px 6px;
+  --fleet-page:radial-gradient(#ac7f3920 .9px,transparent 1px) 0 0/6px 6px,#fff6df;
+  --title-font:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --display-font:Impact,"Arial Black",system-ui,sans-serif;
+}
+html,body,#app,.wb-with-sidebar {background:var(--fleet-page) !important}
+.wb-with-sidebar {--sidebar-width:clamp(202px,15.4vw,246px) !important}
+.wb-with-sidebar>.travertine-main {
+  padding:clamp(17px,1.85vw,32px) clamp(21px,2.2vw,38px) 42px !important;
+  background:none !important
+}
+.wb-sidebar,#wb-drawer[open] {
+  background:radial-gradient(#ffffff0d .85px,transparent 1px) 0 0/5px 5px,#101a2b !important;
+  color:#fffae7 !important; border-right:4px solid var(--coal) !important;
+}
+.wb-identity,.wb-drawer-head {
+  padding:19px 12px 18px !important;gap:6px !important;
+  border-bottom:2px solid #f4e6c733; color:#fff9e6 !important;
+  font:1000 clamp(19px,1.45vw,23px)/1.25 var(--title-font) !important;
+}
+.wb-identity h1 {transform:skew(-7deg) rotate(-3deg);-webkit-text-stroke:.6px;white-space:nowrap}
+.wb-identity h1::after {
+  content:"PHYSICS   PIRATES";display:block; color:var(--sun);
+  font:900 10px/1.5 var(--display-font);letter-spacing:.18em;-webkit-text-stroke:0
+}
+.wb-identity .travertine-emblem {
+  background:url(flag.svg) center/contain no-repeat !important;width:52px !important;
+  height:52px !important;transform:rotate(-10deg);filter:drop-shadow(1px 2px 0 #000);
+}
+.wb-identity .travertine-emblem svg {display:none !important}
+.wb-sidebar .wb-links {padding:14px 13px 12px !important;gap:5px !important}
+.wb-sidebar :is(button,summary,.wb-backup label) {
+  color:#fff9e8 !important;font-weight:680 !important;letter-spacing:.045em !important;
+  border-radius:3px !important;transition:background-color .13s,color .13s !important;
+}
+.wb-sidebar :is(button,summary) svg {opacity:1 !important;stroke-width:2.2}
+.wb-sidebar :is(button,summary,label):hover {background:#29445c !important;color:#ffe168 !important}
+.wb-sidebar :is(button,summary,label):focus-visible {outline:3px solid #5bcaff !important}
+.wb-links [data-nav][aria-current=page],.wb-more:not([open]):has([aria-current=page])>summary {
+  background:var(--dots),var(--sun) !important;color:var(--coal) !important;
+  box-shadow:3px 3px 0 #ee4430 !important;font-weight:900 !important;
+}
+.wb-links [aria-current=page]::after {
+  content:"★"; margin-left:auto; font:900 16px/1 system-ui; transform:rotate(14deg);
+}
+.wb-group,.wb-backup p,.wb-utilities kbd,.wb-status [data-save-indicator] {color:#c1d0df !important;border-color:#ffffff45 !important}
+.wb-group {color:var(--sun) !important}
+.wb-status .save-dot {background:#71e5be !important}
+.wb-status:has([data-save-retry]:not([hidden])) [data-save-indicator] {color:#ff9979 !important}
+.wb-utilities {border-top:2px solid #f4e6c733 !important;padding-block:9px 13px !important}
+@media(min-width:960px) {
+  .wb-identity {justify-content:center}
+  .wb-sidebar .wb-links {flex:0 1 auto !important}
+  .wb-sidebar::after {
+    content:"";display:block; flex:1 2 210px; min-height:0;max-height:250px;
+    clip-path:polygon(0 9%,100% 0,100% 93%,0 100%);margin:auto 0 6px;
+    background:url(voyage.jpg) center 45%/cover;
+  }
+
+  .wb-utilities {order:1;flex:none}
+}
+@media(max-height:820px) and (min-width:960px){
+  .wb-identity {padding-block:11px !important}
+  .wb-sidebar .wb-links {gap:3px !important}
+  .wb-links>button,.wb-more>summary {min-height:40px !important;padding-block:7px !important}
+  .wb-utilities {padding-block:5px !important}
+}
+@media(min-width:960px){
+  .wb-sidebar .wb-links:has(.wb-more[open]) {padding-block:5px !important;gap:1px !important}
+  .wb-links:has(.wb-more[open]) :is(button,summary) {min-height:35px !important;padding-block:5px !important}
+  .wb-more[open] .wb-group {padding:6px 12px 2px;margin-top:3px}
+  .wb-sidebar:has(.wb-more[open])::after {display:none}
+}
+@media(max-height:700px){.wb-sidebar::after{display:none}}
+@media(max-width:959px){
+  .wb-sidebar {border:0 !important;border-bottom:3px solid var(--coal) !important;padding:6px 8px !important}
+  .wb-identity {padding:0 !important;border:0;font-size:17px !important}
+  .wb-identity h1::after {font-size:8px}
+  .wb-sidebar button:is([data-sidebar-open],[data-sidebar-close]) {background:var(--sun) !important;color:var(--coal) !important}
+  .wb-with-sidebar>.travertine-main {padding:16px clamp(12px,3.2vw,24px) 32px !important}
+}
+@media(max-width:359px){.wb-sidebar .wb-utilities button {padding-inline:5px !important}}
+
+/* Chapter splash and the crew. The three spreads share the same panel grid. */
+.editorial-hero {
+  --crew: url(crew.jpg); --fx:"ドン!!"; --stamp:"01"; --pop:#ffce29;
+  position:relative !important;isolation:isolate; display:flex !important;align-items:center !important;
+  overflow:hidden !important;border:3px solid var(--coal) !important;
+  box-shadow:5px 5px var(--coal) !important; border-radius:4px !important;
+  width:100% !important;min-height:clamp(155px,13.3vw,226px) !important;
+  padding:0 !important; margin:0 0 var(--desk-gap) !important;
+  background:radial-gradient(#78230024 1px,transparent 1.3px) 0 0/5px 5px,
+    repeating-conic-gradient(from -13deg at 20% 65%,#fffbc940 0 4deg,transparent 4.3deg 10deg),var(--pop) !important;
+}
+[data-editorial-page=study] {--stamp:"02";--fx:"ザッ!!"}
+[data-editorial-page=wrongbook] {--stamp:"03";--fx:"ズバッ!"}
+[data-editorial-page=feedback] {--stamp:"04";--fx:"ヨシ!"}
+[data-editorial-page=mastery] {--stamp:"05";--fx:"ドン!!"}
+[data-editorial-page=promo] {--stamp:"06";--fx:"バン!!"}
+[data-editorial-page=scores] {--stamp:"07";--fx:"カッ!"}
+[data-editorial-page=recording] {--stamp:"08";--fx:"バシッ!"}
+[data-editorial-page=overview] {--stamp:"09"}
+[data-editorial-page=knowledge] {--stamp:"10";--fx:"ピカッ!"}
+[data-editorial-page=pdf] {--stamp:"11";--fx:"ズバッ!"}
+[data-editorial-page=exam] {--stamp:"12";--fx:"ドン!!"}
+[data-editorial-page=ai] {--stamp:"13";--fx:"ガン!!"}
+[data-editorial-page=agent] {--stamp:"14";--fx:"ガオッ!"}
+:is([data-editorial-page=study],[data-editorial-page=feedback],[data-editorial-page=promo],[data-editorial-page=exam],[data-editorial-page=knowledge]) {
+  --crew:url(navigator.jpg);--pop:#6dd9ef;--aim:39%
+}
+:is([data-editorial-page=wrongbook],[data-editorial-page=recording],[data-editorial-page=pdf],[data-editorial-page=agent],[data-editorial-page=ai]) {
+  --crew:url(engineer.jpg);--pop:#ffb936;--aim:44%
+}
+[data-wb-header]:has(.history-drawer),[data-wb-header]:has(.family-box) {
+  display:flex !important;align-items:stretch !important;flex-direction:column !important
+}
+.editorial-hero {order:-1;flex-direction:row !important;justify-content:flex-start !important}
+:is([data-editorial-page=mastery],[data-editorial-page=overview],[data-editorial-page=promo],[data-editorial-page=ai]) {
+  --crew:url(captain.jpg);--aim:48%
+}
+:is([data-editorial-page=classroom],[data-editorial-page=scores]) .editorial-hero-copy::after {
+  right:12%;bottom:5%;font-size:clamp(25px,2.5vw,43px)
+}
+[data-wb-header]>.history-drawer:not([open]) {align-self:start;margin:0 0 12px !important}
+.family-box>h2,.study .st-head>div:first-child,.editorial-hero-actions,
+:is([data-editorial-page=study],[data-editorial-page=feedback]) .editorial-lesson {display:none !important}
+.editorial-hero::before,.editorial-hero::after {
+  content:"" !important;display:block !important;position:absolute !important;inset:0 0 0 39% !important;
+  width:auto !important;height:auto !important;z-index:-1 !important;
+  clip-path:polygon(10% 0,100% 0,100% 100%,0 100%) !important;
+  opacity:1 !important;transform:none !important;pointer-events:none !important;
+  background:var(--coal) !important
+}
+.editorial-hero::after {
+  left:calc(39% + 5px) !important;
+  background:var(--crew) var(--aim,50%) 46%/cover no-repeat,#176494 !important
+}
+.editorial-hero-copy {
+  position:static !important;display:flex !important;flex-direction:column !important;align-items:start !important;
+  gap:5px !important;min-width:0 !important;width:42% !important;
+  padding:16px 18px 16px clamp(20px,2.3vw,40px) !important;
+  background:none !important;transform:none !important;
+}
+.editorial-hero-copy::before {
+  content:"VOL. " var(--stamp) "    /    PHYSICS LOG" !important;
+  font:900 clamp(10px,.84vw,13px)/1.3 var(--display-font) !important;
+  letter-spacing:.1em;color:white;background:var(--coal);
+  padding:4px 13px;transform:skew(-10deg) rotate(-2deg);white-space:pre
+}
+.editorial-hero-copy::after {
+  content:var(--fx) / "" !important;position:absolute;right:2.1%;bottom:9%;
+  color:#ffda16;font:1000 clamp(29px,3.45vw,60px)/1 var(--title-font);
+  letter-spacing:-.12em;transform:rotate(-14deg) skew(-14deg);pointer-events:none;
+  -webkit-text-stroke:5px var(--coal);paint-order:stroke fill;
+  filter:drop-shadow(1px 3px 0 var(--coal)) drop-shadow(2px 2px 0 #fff);
+}
+.editorial-hero [data-editorial-title] {
+  font:1000 clamp(32px,3.25vw,58px)/1.26 var(--title-font) !important;
+  color:var(--coal) !important;letter-spacing:.01em !important;
+  transform:rotate(-3deg) skew(-9deg);-webkit-text-stroke:1.8px var(--coal);
+  text-shadow:2px 2px 0 white,4px 5px 0 #ed3721 !important;
+  padding:0 0 6px !important;margin:0 !important;
+}
+.editorial-hero-copy>p:not(.editorial-lesson) {
+  color:var(--coal) !important;font:700 clamp(13px,1.05vw,17px)/1.5 var(--title-font) !important;
+  text-wrap:balance
+}
+.editorial-hero-copy .editorial-lesson {
+  color:#162536 !important;font:600 13px/1.55 var(--title-font) !important;
+  gap:9px !important
+}
+.editorial-lesson>* {border-color:#3e321c99 !important}
+@media(max-width:1100px){
+  .editorial-hero-copy {padding:13px 15px !important}
+  .editorial-hero [data-editorial-title] {font-size:clamp(26px,3.1vw,35px) !important}
+}
+@media(max-width:700px){
+  .editorial-hero {min-height:126px !important}
+  .editorial-hero::before {left:49% !important}
+  .editorial-hero::after {left:calc(49% + 3px) !important}
+  .editorial-hero-copy {width:52% !important;padding:12px !important}
+  .editorial-hero .editorial-hero-copy::after {bottom:7%;font-size:21px;right:5%;-webkit-text-stroke:3px var(--coal)}
+  .editorial-hero-copy::before {content:"VOL. " var(--stamp) "   /   PHYSICS" !important;padding:3px 6px;font-size:9px !important}
+  .editorial-hero-copy>p:not(.editorial-lesson){font-size:12px !important}
+  .editorial-hero-copy .editorial-lesson {font-size:11px !important;gap:4px !important}
+  .editorial-lesson>* {padding-inline:1px !important}
+}
+@media(max-width:500px){
+  .editorial-hero {min-height:110px !important;box-shadow:3px 3px var(--coal) !important}
+  .editorial-hero-copy {padding:11px 6px 11px 10px !important}
+  .editorial-hero-copy>p:not(.editorial-lesson){display:none !important}
+  .editorial-hero [data-editorial-title] {font-size:clamp(20px,6.1vw,29px) !important;-webkit-text-stroke:.8px}
+  .editorial-hero[data-editorial-page=exam] [data-editorial-title] {font-size:5.5vw !important}
+}
+
+/* Paper, panels and ink buttons */
+:is(.section,.teaching-start,.v2-context-bar,.history-drawer,.mastery-inline-strip,.mastery-kpi,.mastery-weekly-card,
+     .classroom-record,.family-list,.family-middle,.family-evidence,.production-history-list,.v2-stat,
+     .st-index,.st-passage,.st-source,.st-card,.st-attempt,.st-side>section,.st-work form,#coach-root .card,dialog:not(#wb-drawer)) {
+  background:#fffefa !important;border:2px solid var(--coal) !important;
+  border-radius:5px !important;box-shadow:var(--desk-shadow) !important
+}
+[data-production-root]>.section,.physics-exam-host,.family-middle:has(.v2-feedback:not(.reading)) {
+  background:none !important;border:none !important;box-shadow:none !important
+}
+.section .section {box-shadow:none !important;border-width:1.5px !important}
+dialog:not(#wb-drawer)::backdrop {background:#09182bab !important}
+:is(.section-title-row,.production-history-heading,.st-line,#coach-root .card,.section,.ct-reader)>h3,
+.section-title-row>div>h3,.mastery-inline-strip-meta strong,.st-index-title b {
+  font:850 clamp(17px,1.4vw,22px)/1.55 var(--title-font) !important;color:var(--coal) !important;
+  padding-left:14px !important;
+  background:linear-gradient(102deg,transparent 5px,var(--red) 5.5px 10px,transparent 10.5px) left/11px 100% no-repeat !important;
+}
+:is(.section-title-row,.production-history-heading) {border-bottom:2px solid var(--coal) !important;padding-bottom:10px !important}
+:is(.travertine-main,dialog:not(#wb-drawer),#coach-root,#exam-engine-app) :is(button.primary,.action-button.primary,button.secondary,.action-button.secondary,.st-actions button,.st-transfer button,#coach-root .btn):not(:disabled) {
+  color:var(--coal) !important;border:2px solid var(--coal) !important;
+  font-weight:730 !important;background:#fffefa !important;border-radius:4px !important;
+  box-shadow:2px 2px var(--coal) !important;transition:background-color .15s,box-shadow .15s,transform .15s !important
+}
+:is(.travertine-main,dialog:not(#wb-drawer),#coach-root,#exam-engine-app) :is(button.primary,.action-button.primary,.st-actions button.strong,#coach-root .btn.primary):not(:disabled),
+.production-drop[data-classroom-drop] strong {
+  background:var(--red) !important; color:white !important; border:2px solid var(--coal) !important;
+  border-radius:4px !important;box-shadow:3px 3px var(--coal) !important
+}
+:is(.travertine-main,dialog,#coach-root,#exam-engine-app) :is(button.primary,.action-button.primary,button.secondary,.st-actions button,.st-transfer button,.btn):enabled:hover,
+.production-drop[data-classroom-drop]:hover strong {
+  background:var(--sun) !important;color:var(--coal) !important;
+  box-shadow:1px 1px var(--coal) !important;transform:translate(1px,1px) !important
+}
+:is(.v2-tabs,.mastery-tabs,.engine-tabs,.study .st-tabs,#coach-root .tabs) {
+  border:2px solid var(--coal) !important;background:#fffefa !important;gap:3px !important;
+  padding:3px !important;border-radius:5px !important;box-shadow:2px 2px var(--coal) !important
+}
+:is(.v2-tabs,.mastery-tabs,.engine-tabs,.study .st-tabs,#coach-root .tabs)>:is(button,a) {
+  background:none !important;color:var(--coal) !important;border:0 !important;box-shadow:none !important;
+  font-weight:720 !important;border-radius:3px !important
+}
+:is(.v2-tabs,.mastery-tabs,.engine-tabs,.study .st-tabs,#coach-root .tabs)>:is(button,a):hover {background:#ffed9e !important}
+:is(.v2-tabs,.mastery-tabs,.engine-tabs,.study .st-tabs,#coach-root .tabs)>:is(.active,.selected,[aria-selected=true],[aria-pressed=true]) {
+  background:var(--coal) !important;color:var(--sun) !important
+}
+:is(.travertine-main,#coach-root,#exam-engine-app,dialog) :is(input:not([type=file],[type=hidden],[type=radio],[type=checkbox],[type=color],[type=range]),select,textarea) {
+  border-color:#6e6b68 !important;border-radius:4px !important;
+}
+:is(input,textarea,select,button,summary,a):focus-visible {outline:3px solid #1282ca !important;outline-offset:2px !important}
+.table-wrap th,.score-table th {background:#ffedaa !important;color:var(--coal) !important;border-bottom:2px solid var(--coal) !important}
+.teaching-step,.mastery-simple-step,.teaching-upload-card {
+  border:2px solid var(--coal) !important;border-radius:4px !important;background:#fffefa !important
+}
+.teaching-step-number {
+  border:1.5px solid var(--coal) !important;
+  background:var(--sun) !important;color:var(--coal) !important;
+  font:900 15px/1 var(--display-font) !important;transform:rotate(-7deg)
+}
+.teaching-step.is-current,.mastery-simple-step:hover,.teaching-step:hover,.teaching-upload-card:hover {
+  background:var(--dots),var(--sun) !important;color:var(--coal) !important;box-shadow:2px 2px var(--coal) !important
+}
+.teaching-step.is-current .teaching-step-number {background:var(--coal) !important;color:white !important}
+.teaching-step.is-current small {color:#352609 !important}
+.v2-empty,.production-history-empty {
+  background:#fffefa !important; border:2px dashed #847360 !important;border-radius:5px !important;
+  color:#494344 !important
+}
+.workbench-footer {border-top:2px dashed #756d5b !important}
+
+/* Recording drop zones */
+.production-drop:is([data-classroom-drop],[data-production-drop]) {
+  --art:url(mic.svg);
+  border:3px solid var(--coal) !important; box-shadow:4px 4px var(--coal) !important;
+  color:var(--coal) !important;min-height:124px !important;
+  background:var(--art) 2% center/135px auto no-repeat,
+    linear-gradient(110deg,transparent 138px,var(--coal) 139px 142px,#fffefa 143px),
+    repeating-conic-gradient(from 15deg at 65px 60px,#a8ecf8 0 5deg,#65cfed 5.3deg 13deg) !important;
+  padding:20px 28px 20px 178px !important;gap:14px !important;border-radius:5px !important;
+}
+.production-drop[data-production-drop] {--art:url(slate.svg);gap:5px !important}
+.production-drop:is([data-classroom-drop],[data-production-drop]) span {
+  color:var(--coal) !important;font:680 clamp(15px,1.26vw,21px)/1.6 var(--title-font) !important
+}
+.production-drop[data-production-drop] strong {font:900 21px/1.6 var(--title-font) !important;color:var(--coal) !important}
+.production-drop[data-classroom-drop] strong {font:800 17px/1.5 var(--title-font) !important;padding:12px 24px !important;transform:rotate(-2deg)}
+.production-drop:is([data-classroom-drop],[data-production-drop]):is(:hover,:focus-within,.is-dragging) {
+  outline:3px dashed var(--red) !important;outline-offset:-8px !important
+}
+[data-classroom-results]>h2,.archive-calendar h2 {display:none !important}
+.archive-calendar>div small {display:inline-block !important;background:var(--coal);padding:6px 12px;transform:skew(-6deg);font:850 clamp(14px,1.4vw,23px)/1.45 var(--display-font) !important;color:var(--sun) !important}
+.archive-calendar button {border-radius:4px !important;border:2px solid var(--coal) !important;background:white !important}
+.archive-calendar button[aria-pressed=true] {background:var(--dots),var(--sun) !important;color:var(--coal) !important;box-shadow:2px 2px var(--coal) !important}
+.archive-calendar button[aria-pressed=true]>* {color:var(--coal) !important}
+.archive-calendar button:disabled {background:#fff9ef !important;border:1px solid #afa288 !important;color:#70665b !important}
+.mastery-inline-strip {
+  background:linear-gradient(115deg,#fffefa 70%,transparent),var(--dots),#ffedab !important
+}
+.mastery-inline-strip-meta strong {display:inline-block}
+@media(max-width:760px){
+  .production-drop:is([data-classroom-drop],[data-production-drop]) {
+    padding:15px !important;background:var(--dots),#ffefba !important;align-items:center !important;text-align:center !important;gap:8px !important
+  }
+  .production-drop:is([data-classroom-drop],[data-production-drop])::before {content:"";display:block;width:90px;height:53px;background:var(--art) center/contain no-repeat}
+  .production-drop[data-classroom-drop] strong {font-size:15px !important;padding:9px 18px !important}
+  .production-drop[data-production-drop] strong {font-size:17px !important}
+  .mastery-inline-strip {padding:14px !important}
+  .teaching-step {border-width:1.5px !important}
+}
+
+
+.production-drop span {text-wrap:balance}
+@media(max-width:660px){.production-drop span{max-width:24em}}
+[data-class-mail]>.v2-empty {margin-block-end:16px !important}
+[data-class-mail]>.v2-empty+button {margin-top:8px !important}
+.classroom-output .asset-sheet {border:1.5px solid var(--coal) !important;border-radius:4px !important}
+.classroom-output[data-kind=parent] .asset-sheet {background:#def4ff !important}
+.classroom-output[data-kind=titles] .asset-sheet {background:#ffe9dc !important}
+.v2-stat,.mastery-kpi {background:linear-gradient(115deg,#fffefa 78%,transparent),var(--dots),#ffefb4 !important}
+.v2-stat strong,.mastery-kpi strong {color:var(--coal) !important;font-weight:900 !important}
+.mastery-alert-strip {border:2px solid var(--coal) !important;border-radius:4px !important}
+.st-cover {
+  border:3px solid var(--coal) !important;box-shadow:4px 4px var(--coal) !important;
+  background:radial-gradient(#ffffff10 1px,transparent 1px) 0 0/5px 5px,#15283d !important;
+  border-radius:5px !important
+}
+.st-cover::after {
+  content:"";position:absolute;inset:0 0 0 auto;width:29%;
+  clip-path:polygon(31% 0,100% 0,100% 100%,0 100%);
+  background:url(voyage.jpg) 54% center/cover;
+}
+.st-cover svg {display:none !important}
+.st-cover small,.st-cover .st-actions span {color:var(--sun) !important}
+.st-cover p {color:white !important}
+.study .st-cover>div {max-width:72% !important}
+.study .st-index [aria-current=true],.study .st-index button:hover {background:var(--dots),var(--sun) !important;border-radius:3px !important}
+.study .st-index [aria-current=true] :is(span,i) {color:var(--coal) !important;font-weight:800 !important}
+.study .st-steps div {border-color:var(--coal) !important}
+.st-steps i,.ct-reader h3 i {background:var(--sun) !important;color:var(--coal) !important;padding:2px 8px;width:fit-content;transform:skew(-8deg);font-weight:800 !important}
+.study :is(.st-example,.st-done),.ct .ct-reader :is(.ct-answer p,.ct-traps ul) {
+  background:#fff3c9 !important;border:1.5px solid var(--coal) !important;border-radius:4px !important
+}
+.study .st-source {padding:13px 16px !important}
+@media(max-width:650px),(min-width:960px) and (max-width:1100px) {
+  .st-cover::after{display:none}
+  .study .st-cover>div {max-width:100% !important}
+}
+#coach-root .topbar {
+  background:var(--dots),#ffd851 !important;border:3px solid var(--coal) !important;
+  box-shadow:4px 4px var(--coal) !important;border-radius:4px !important
+}
+#coach-root .brand-badge {background:url(flag.svg) center/contain no-repeat !important;color:transparent !important;width:52px;height:52px}
+#coach-root .brand h1 {font-weight:900;font-size:24px;transform:skew(-8deg)}
+#coach-root .brand p {color:var(--coal) !important}
+#coach-root .brand {min-height:64px}
+#coach-root .card:has(.row-between) .row-between>h3 {font-weight:850}
+#coach-root .topbar::before {
+  content:"";flex:1 1 100%;height:clamp(108px,12vw,160px);
+  background:url(crew.jpg) center 48%/cover;
+  border:2px solid var(--coal)
+}
+#coach-root .card .pill {background:#fff2ae !important;color:var(--coal) !important}
+@media(max-width:460px){#coach-root.wrap{padding-inline:11px}}
+#exam-engine-app .exam-engine {background:none !important}
+.ct,.ct-return {--text:var(--coal) !important;--light:#524f47 !important;--pine:#12506c !important;--pale:#ffed98 !important;--rule:#cdc0a2 !important}
+.ct :is(.ct-nav,.ct-reader) {
+  background:#fffefa !important;border:2px solid var(--coal) !important;box-shadow:2px 2px var(--coal) !important;border-radius:4px !important
+}
+.ct .ct-reader>section {border-top:2px dashed #ac9673 !important}
+.ct .ct-books button[aria-current=page],.ct .ct-methods button[aria-pressed=true],.ct .ct-reader ol li::before {
+  background:var(--dots),var(--sun) !important;color:var(--coal) !important;
+  box-shadow:inset 0 0 0 1.5px var(--coal) !important;border-radius:3px !important
+}
+.ct .ct-reader h2 {font-weight:850 !important}
+.ct .ct-reader h2 i {color:var(--red) !important;font-weight:850 !important}
+.ct .ct-methods button,.ct .ct-reader footer button,.ct .ct-bank>button[data-ct-bank] {border:1.5px solid var(--coal) !important;border-radius:4px !important}
+.ct .ct-reader ol li::before {font-weight:900 !important}
+.ct .ct-search input {background:#fffdf7 !important}
+@media(prefers-reduced-motion:reduce){.wb-with-sidebar * {transition:none !important;scroll-behavior:auto !important}}
+}
+}

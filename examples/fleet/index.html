@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>海贼漫画主题演示 · 物理工作台</title>
+  <link rel="icon" href="./flag.svg">
+  <link rel="stylesheet" href="./manga.css" media="screen">
+  <link rel="stylesheet" href="../workspace-sidebar/workspace-sidebar.css">
+  <style>
+    :root {--desk-font:"PingFang SC",system-ui,sans-serif;--desk-gutter:14px}
+    * {box-sizing:border-box}
+    body {margin:0;font:15px/1.6 var(--desk-font);color:var(--coal)}
+    .wb-sidebar .wb-utilities,.wb-sidebar .wb-backup {display:none}
+    .editorial-hero-copy p,.section h3 {margin:0}
+    .section {padding:20px;margin-top:22px}
+    .demo-actions {display:flex;gap:12px;flex-wrap:wrap}
+    .demo-actions button {cursor:pointer;font:inherit;padding:8px 14px}
+  </style>
+</head>
+<body class="wb-with-sidebar">
+  <main class="travertine-main">
+    <header class="editorial-hero" data-editorial-page="classroom">
+      <div class="editorial-hero-copy">
+        <h2 data-editorial-title aria-live="polite">课堂归档</h2>
+        <p>物理工作台 · 主题预览</p>
+      </div>
+    </header>
+    <section class="section">
+      <h3>切换分镜</h3>
+      <p>用左侧菜单选择页面，或用下面的按钮翻页。窄屏点左上角展开菜单。示例只演示界面，不连接教学服务。</p>
+      <div class="demo-actions">
+        <button class="secondary" data-turn="-1">← 上一页</button>
+        <button class="primary" data-turn="1">下一页 →</button>
+      </div>
+    </section>
+  </main>
+  <script type="module">
+    import {sidebarHTML,bindSidebar,syncSidebar} from '../workspace-sidebar/workspace-sidebar.mjs'
+    const labels = {
+      classroom:'本节课', study:'学习方法', wrongbook:'诊断室', feedback:'家长沟通',
+      mastery:'名师经营', promo:'宣发', scores:'测评跟进', recording:'录课',
+      overview:'测评与校对', knowledge:'题目解析', pdf:'PDF 拆分', exam:'中考分析引擎', ai:'AI 配置', agent:'智能助手'
+    }
+    const titles = {classroom:'课堂归档',wrongbook:'试卷诊断室',feedback:'家长沟通箱',recording:'录课快剪',scores:'成绩表'}
+    document.body.insertAdjacentHTML('afterbegin',sidebarHTML({emblem:'',labels,saveIndicator:''}))
+    const side=document.querySelector('.wb-sidebar'), pages=Object.keys(labels)
+    const panel=document.querySelector('.editorial-hero')
+    bindSidebar(side)
+    function select(key) {
+      for(const node of side.querySelectorAll('[data-nav]'))node.setAttribute('aria-current',node.dataset.nav===key?'page':'false')
+      panel.dataset.editorialPage=key
+      panel.querySelector('h2').textContent=titles[key]||labels[key]
+      syncSidebar(side)
+    }
+    document.addEventListener('click',event=>{
+      const button=event.target.closest('button')
+      if(button?.dataset.nav) select(button.dataset.nav)
+      if(button?.dataset.turn) select(pages[(pages.indexOf(panel.dataset.editorialPage)+Number(button.dataset.turn)+pages.length)%pages.length])
+    })
+    select('classroom')
+  </script>
+</body>
+</html>

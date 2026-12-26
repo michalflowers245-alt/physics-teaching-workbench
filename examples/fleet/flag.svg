@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+ <g stroke="#111722" stroke-width="3" fill="#fff9df" stroke-linejoin="round">
+ <path id="bone" d="M16 19 65 59c11-7 15 9 6 10 0 11-14 9-12-3L11 26C0 30-1 16 8 16 6 5 21 8 16 19Z"/>
+ <use href="#bone" transform="translate(80 0) scale(-1 1)"/>
+ <path d="M26 50C6 40 17 10 39 10s35 29 15 40l-2 12q-12 5-24 0Z"/>
+ <path d="M28 54q11 4 24 0M35 56v8m10-8v8"/>
+ <path fill="#111722" d="M24 35q0-4 2-4l10 6c0 11-13 10-12-2m32 0q0-4-2-4l-10 6c0 11 13 10 12-2M38 49l2-4 2 4Z"/>
+ <path fill="#f03627" d="M15 25C19 0 56-2 63 23c8-10 14-7 16-6l-10 9 9 7-16-1V20q-23-4-47 12Z"/>
+ <path stroke="#ffda42" d="m28 18-4-5m11 2-3-6m10 5-2-6"/>
+ </g>
+</svg>
