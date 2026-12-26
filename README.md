@@ -103,3 +103,5 @@ PDF 和图像识别依赖 Python 包，安装 requirements.txt。macOS 原生 OC
 ## 许可证
 
 原创源码采用 MIT，详细范围见 LICENSE-SCOPE.md。随仓库提供的 PDF.js、pdf-lib、JSZip 等依赖保留各自许可证，见 vendor/THIRD-PARTY.md。
+
+[章节树阅读器演示](examples/chapter-tree/README.md)支持按册与章节查找考点、三步解法和原创练习。

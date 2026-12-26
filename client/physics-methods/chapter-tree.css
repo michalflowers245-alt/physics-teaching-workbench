@@ -1,0 +1,84 @@
+/* Reading view inside the exam iframe. */
+body.physics-exam-frame #exam-engine-app .exam-engine:has(.ct){padding:6px 10px 18px!important;display:block}
+#exam-engine-app .exam-engine:has(.ct) .engine-tabs {margin:0 0 12px;display:flex;flex-wrap:nowrap;gap:2px;overflow-x:auto;position:static}
+#exam-engine-app .exam-engine:has(.ct) .engine-tabs>*{flex:none}
+#exam-engine-app .exam-engine:has(.ct) .engine-tabs button {padding:6px 10px!important;min-height:34px;font-size:14px}
+.ct,.ct-return{--pine:#176552;--pale:#e6f2ec;--rule:#e2e6e1;--text:#22332e;--light:#5e6d66;color:var(--text);font:15px/1.66 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+.ct{display:grid;grid-template-columns:clamp(242px,27%,312px) minmax(0,1fr);align-items:start;gap:clamp(14px,2vw,30px)}
+.ct *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.ct :is(.ct-nav,.ct-reader){padding:0;background:white;border:1px solid var(--rule);border-radius:14px}
+.ct .ct-nav{position:sticky;top:8px;max-height:calc(100dvh - 24px);overflow:auto;padding:12px}
+.ct .ct-nav>summary {display:none}
+.ct details:not(.ct-nav),.ct nav,.ct article>section,.ct article>header,.ct article>footer{background:none;border:none;padding:0;margin:0;box-shadow:none}
+.ct details summary{display:flex;align-items:center;gap:7px;cursor:pointer;color:var(--text);font-size:14px;line-height:1.52;padding:8px 4px;font-weight:550;list-style:none}
+.ct summary::-webkit-details-marker{display:none}
+.ct details>summary:before{content:"";display:inline-block;flex:none;width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);margin:0 4px 0 2px;opacity:.77}
+.ct details[open]>summary:before{transform:rotate(45deg) translateY(-2px)}
+.ct .ct-books>details>summary{font-size:16px;font-weight:650;padding:11px 6px}
+.ct .ct-books>details+details{border-top:1px solid var(--rule);margin-top:4px}
+.ct .ct-books>details>details{margin-left:9px}
+.ct .ct-books summary small,.ct .ct-books button small{margin-left:auto;white-space:nowrap;flex:none}
+.ct .ct-books{max-height:calc(100dvh - 164px);overflow:auto;scrollbar-width:thin}
+.ct .ct-leaves{border-left:1px solid #d4dfd7;margin:1px 0 4px 9px;padding-left:6px}
+.ct .ct-search{position:relative;margin-bottom:5px}
+#exam-engine-app .ct .ct-search input{width:100%;margin:0;padding:8px 32px 8px 12px;border:1px solid #cedbd4!important;background:#f6f8f6!important;color:var(--text);font-size:14px;min-height:39px;border-radius:8px!important}
+.ct input::-webkit-search-cancel-button{display:none}
+.ct :is(small,.ct-muted){color:var(--light);font-size:13px;font-weight:400;line-height:1.6}
+.ct i{font-style:normal;font-weight:500;color:var(--light);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#exam-engine-app .ct button,#exam-engine-app .ct-return button{border:1px solid #d6dfd9!important;box-shadow:none!important;padding:6px 10px!important;border-radius:8px!important;background:white!important;color:var(--text)!important;font-size:14px;font-weight:500;line-height:1.5;min-height:34px;cursor:pointer;white-space:normal;height:auto}
+#exam-engine-app .ct button[hidden]{display:none}
+#exam-engine-app .ct button:disabled{opacity:.5;cursor:default}
+#exam-engine-app .ct .ct-books button,#exam-engine-app .ct .ct-search button,#exam-engine-app .ct button[data-engine-open-question]{background:none!important;border:0!important;display:flex;align-items:center;gap:6px;text-align:left;width:100%;padding:8px!important;justify-content:start}
+#exam-engine-app .ct .ct-search button{position:absolute;top:2px;right:1px;width:auto;padding:3px 10px!important;font-size:18px}
+#exam-engine-app .ct .ct-search button[hidden]{display:none}
+.ct .ct-books button span{display:flex;gap:7px}
+.ct .ct-hit{margin:8px 0;border-bottom:1px solid var(--rule)}
+#exam-engine-app .ct button:hover,.ct .ct-books summary:hover{background:#f1f6f3!important;color:var(--pine)!important}
+#exam-engine-app .ct .ct-books button[aria-current=page],#exam-engine-app .ct .ct-methods button[aria-pressed=true]{background:var(--pale)!important;color:#105a46!important;font-weight:650;border-color:#a4cbbd!important}
+.ct .ct-books [aria-current] :is(i,small){color:var(--pine)}
+#exam-engine-app .ct .ct-reader{padding:clamp(16px,2.25vw,34px);line-height:1.72}
+.ct .ct-reader :is(h2,h3,p,ul,ol){margin:0;letter-spacing:normal;color:var(--text)}
+.ct .ct-reader h2{font-size:clamp(22px,2.5vw,30px);font-weight:650;line-height:1.38;margin-top:4px;outline:none}
+.ct .ct-reader h2 i{color:var(--pine);font-size:.82em;margin-right:12px}
+.ct .ct-reader h3{display:flex;align-items:center;gap:10px;font-size:18px;line-height:1.5;margin:0 0 10px;font-weight:650}
+.ct .ct-reader h3 i{color:var(--pine);font-size:15px;font-weight:650}
+.ct .ct-reader>section{border-top:1px solid var(--rule);margin-top:17px;padding-top:16px}
+.ct .ct-reader p,.ct .ct-reader li{font-size:15px;line-height:1.74}
+.ct .ct-reader ul{display:flex;flex-wrap:wrap;gap:4px 22px;list-style:none;padding:0}
+.ct .ct-reader ul li:before{content:"";display:inline-block;width:5px;height:5px;margin:0 8px 3px 1px;border-radius:50%;background:#39816c}
+.ct .ct-reader .ct-muted{font-size:14px;margin-top:5px;color:var(--light)}
+.ct .ct-methods,.ct .ct-filters,.ct .ct-pages,.ct-return{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ct .ct-reader ol{padding:0;list-style:none;counter-reset:procedure}
+.ct .ct-reader ol li{display:flex;gap:11px;margin:9px 0;counter-increment:procedure}
+.ct .ct-reader ol li:before{content:counter(procedure);color:var(--pine);background:var(--pale);border-radius:50%;font:600 13px/22px system-ui;width:22px;text-align:center;margin-top:2px;flex:none}
+.ct .ct-traps summary{color:#8d5622;padding-bottom:0}
+.ct .ct-answer summary{color:var(--pine)}
+.ct .ct-reader :is(.ct-traps ul,.ct-answer p){background:#f7f8f5;border-radius:8px;padding:12px;margin-top:7px}
+#exam-engine-app .ct .ct-bank>button[data-ct-bank]{width:100%;display:flex;justify-content:space-between;align-items:center;padding:10px 12px!important;background:#f5f8f6!important;color:var(--pine)!important;margin-top:10px;scroll-margin-top:10px}
+.ct .ct-filters,.ct .ct-pages,.ct-return{margin:12px 0}
+.ct .ct-pages{justify-content:center;gap:14px}
+.ct .ct-filters select{width:auto;max-width:100%;font-size:14px}
+.ct .ct-row{margin:6px 0;border-bottom:1px solid var(--rule);padding:6px 0}
+#exam-engine-app .ct .ct-row button[data-engine-open-question]{display:block}
+.ct .ct-row span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px}
+.ct .ct-reader footer{display:flex;gap:10px;justify-content:space-between;margin-top:18px}
+.ct .ct-reader footer button:only-child:last-child{margin-left:auto}
+.ct-return button{scroll-margin-top:72px}
+@media(max-width:740px){
+  body.physics-exam-frame #exam-engine-app .exam-engine:has(.ct){padding:4px!important}
+  .ct{display:block}
+  .ct .ct-nav{position:static;margin-bottom:10px;padding:5px 12px;max-height:none}
+  .ct .ct-nav>summary{display:flex;color:var(--pine);font-size:15px}
+  .ct .ct-books{max-height:52dvh}
+  #exam-engine-app .ct .ct-reader{padding:14px}
+  .ct .ct-reader ul{display:grid}
+  .ct .ct-reader>section{margin-top:13px;padding-top:12px}
+  .ct .ct-filters select{flex:1 1 115px}
+}
+#exam-engine-app .exam-engine .engine-tabs:has(.engine-analysis-more){display:flex;flex-wrap:wrap!important;align-items:center}
+#exam-engine-app .exam-engine .engine-tabs .engine-analysis-more[open]{flex:1 0 100%;min-width:0}
+#exam-engine-app .engine-analysis-more summary{font-size:14px;white-space:nowrap}
+#exam-engine-app .engine-analysis-more>div{flex-wrap:wrap;display:flex}
+@media(max-width:540px){
+ #exam-engine-app .exam-engine:has(.ct) .engine-tabs button,#exam-engine-app .exam-engine:has(.ct) .engine-tabs summary{font-size:13px!important;padding:5px 6px!important}
+}
