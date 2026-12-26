@@ -82,3 +82,20 @@ body.physics-exam-frame #exam-engine-app .exam-engine:has(.ct){padding:6px 10px 
 @media(max-width:540px){
  #exam-engine-app .exam-engine:has(.ct) .engine-tabs button,#exam-engine-app .exam-engine:has(.ct) .engine-tabs summary{font-size:13px!important;padding:5px 6px!important}
 }
+.ct .ct-points{border-left:1px solid #bacec3;margin:0 0 5px 16px;padding-left:6px}
+#exam-engine-app .ct .ct-books .ct-point{line-height:1.46;font-size:14px;padding:7px 9px!important}
+#exam-engine-app .ct .ct-books .ct-point:before{content:"";border-radius:50%;width:5px;height:5px;flex:none;background:#b6c8be}
+#exam-engine-app .ct .ct-books .ct-point[aria-current]:before{background:var(--pine)}
+#exam-engine-app .ct .ct-books [data-outline-section][aria-expanded=true]{color:var(--pine)!important;font-weight:650}
+.ct .ct-wide-count{color:var(--pine);font-size:13px;margin-top:6px}
+.ct .ct-reader header h2{margin-top:12px}
+.ct .ct-switch{display:none}
+.ct .ct-reader footer{flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--rule)}
+.ct .ct-reader footer button{max-width:100%;text-align:left}
+.ct .ct-bank>small{display:block;padding:10px 0}
+@media(max-width:740px){
+ .ct .ct-wide-count{display:none}
+ .ct .ct-switch{display:grid;gap:5px;margin:10px 0 0;color:var(--pine);font-size:13px}
+ #exam-engine-app .ct .ct-switch select{display:block;width:100%;max-width:100%;height:40px;font-size:15px;padding:5px 8px}
+ .ct .ct-reader header h2{font-size:20px;margin-top:10px}
+}
