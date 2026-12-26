@@ -13,3 +13,7 @@ MIT 许可证适用于本仓库中由项目作者创作并明确纳入当前公�
 ## 漫画主题插画
 
 examples/fleet 中的 CSS、HTML 和手写 SVG 适用 MIT。JPG 为 AI 生成的漫画插画，单独作为界面演示素材提供，不纳入 MIT 授权。未包含原作漫画扫描页或第三方品牌授权。
+
+## Tab icons
+
+The original browser tab artwork added for this interface (including its SVG and PNG variants) is covered by the MIT license. No rights to other brand assets are granted.
